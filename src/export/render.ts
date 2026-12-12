@@ -1,6 +1,7 @@
 // P5：离屏高分辨率渲染器（单镜 PNG / 分镜表共用）。
 import * as THREE from "three";
-import type { Project, Shot } from "../types";
+import type { Store } from "../state/store";
+import type { Project } from "../types";
 import type { SceneManager } from "../scene/SceneManager";
 import { FILM_GAUGE } from "../scene/camera";
 
@@ -10,12 +11,16 @@ export class OffscreenRenderer {
   constructor(
     private scene: THREE.Scene,
     private sm: SceneManager,
-  ) {}
+  ) {
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  }
 
   /** 渲染第 index 镜 → dataURL。用该镜的求解机位，宽高比严格 = w/h */
-  renderShot(project: Project, index: number, w: number, h: number): string {
+  renderShot(project: Project, index: number, w: number, h: number, mime: "image/png" | "image/jpeg" = "image/png"): string {
     const shot = project.shots[index];
     this.sm.sync(project, index);
+    this.renderer.shadowMap.enabled = this.sm.shadowsOn;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setSize(w, h, false);
     const cam = new THREE.PerspectiveCamera(40, w / h, 0.02, 800);
     cam.filmGauge = FILM_GAUGE;
@@ -24,16 +29,17 @@ export class OffscreenRenderer {
       cam.position.copy(cs.position);
       cam.up.copy(cs.up);
       cam.lookAt(cs.target);
-      cam.setFocalLength((shot as Shot).camera.focalLength ?? 50);
+      cam.setFocalLength(shot.camera.focalLength ?? 50);
       cam.updateProjectionMatrix();
     }
     this.renderer.render(this.scene, cam);
-    return this.renderer.domElement.toDataURL("image/png");
+    return this.renderer.domElement.toDataURL(mime, 0.9);
   }
 
   /** 全部完成后恢复当前镜头的场景 */
-  restore(store: { project: Project; shotIndex: number }): void {
+  restore(store: Store): void {
     this.sm.sync(store.project, store.shotIndex);
+    this.sm.setSelected(store.selected);
   }
 
   dispose(): void {

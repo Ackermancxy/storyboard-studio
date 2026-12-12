@@ -6,6 +6,7 @@ import { showHelpModal } from "./modals";
 export function initKeyboard(
   store: Store,
   hooks: {
+    timeline: { toggle(): void; pause(): void; step(delta: number): void };
     setMode: (m: "translate" | "rotate") => void;
     toggleView: () => void;
     toggleTop: () => void;
@@ -16,8 +17,29 @@ export function initKeyboard(
   },
 ): void {
   window.addEventListener("keydown", (e) => {
-    const t = e.target as HTMLElement;
-    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    const t = e.target instanceof HTMLElement ? e.target : document.body;
+    if (document.querySelector("dialog[open]")) return;
+    const modal = [...document.querySelectorAll(".modal-backdrop")].at(-1);
+    if (modal) {
+      if (e.key === "Escape") modal.querySelector<HTMLButtonElement>("[data-act=cancel], [data-act=close]")?.click();
+      return;
+    }
+    if (e.isComposing || ("showPopover" in HTMLElement.prototype && document.querySelector(":popover-open"))) return;
+    if (t.matches("input,textarea,select") || t.isContentEditable) return;
+    if (!hooks.isFlying() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === " ") {
+        if (t.matches("button") && t.matches(":focus-visible")) return;
+        e.preventDefault();
+        if (!e.repeat) hooks.timeline.toggle();
+        return;
+      }
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        hooks.timeline.step(e.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
+      if (e.key === "Escape" || ["t", "f", "v", "x", "tab", "?", "/"].includes(e.key.toLowerCase())) hooks.timeline.pause();
+    }
 
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
       e.preventDefault();
@@ -35,6 +57,7 @@ export function initKeyboard(
       duplicateSelected(store);
       return;
     }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     // F 视图相机 / V 机位相机 / X 选中对象（再按同键或 Esc 退出）
     const flyKey = e.key.toLowerCase();
     if (!e.altKey && (flyKey === "f" || flyKey === "v" || flyKey === "x")) {
@@ -52,7 +75,7 @@ export function initKeyboard(
       if (["w", "a", "s", "d", "q", "e", "c", " "].includes(k)) return;
     }
     switch (e.key) {
-      case "Tab": e.preventDefault(); hooks.toggleView(); break;
+      case "Tab": if (t === document.body || t.tagName === "CANVAS") { e.preventDefault(); hooks.toggleView(); } break;
       case "t": case "T": hooks.toggleTop(); break;
       case "Home": e.preventDefault(); hooks.frameAll(); break;
       case "w": case "W": hooks.setMode("translate"); break;
@@ -71,14 +94,13 @@ export function initKeyboard(
 
 function deleteSelected(store: Store): void {
   const sel = store.selected;
-  if (!sel || sel.type === "camera") return;
+  if (!sel || sel.type === "camera" || sel.type === "environment") return;
+  if (sel.type === "actor") return store.deleteActor(sel.id);
   store.transact((p) => {
     const shot = p.shots[store.shotIndex];
-    if (sel.type === "actor") shot.actors = shot.actors.filter((a) => a.id !== sel.id);
     if (sel.type === "prop") shot.props = shot.props.filter((x) => x.id !== sel.id);
     if (sel.type === "light") shot.lights = shot.lights.filter((l) => l.id !== sel.id);
   });
-  store.setSelected(null);
 }
 
 function duplicateSelected(store: Store): void {

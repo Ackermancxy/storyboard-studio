@@ -8,8 +8,9 @@ import { applyGaze } from "./gaze";
 import { aspectValue, cameraHudText, solveCamera, type CameraSolve } from "./camera";
 import { buildMannequin, disposeMannequin, setRigColor, type Build } from "./mannequin";
 import { buildProp } from "./props";
-import { characterDef, propDef, cloneGltf, loadGLTFTemplate, loadMMDTemplate, mmdHideTextures } from "./assets";
+import { characterDef, propDef, cloneGltf, loadCharacter, readyTemplate, mmdHideTextures } from "./assets";
 import { buildGltfRig, resolveBoneMap } from "./gltfRig";
+import { bindMmdExpression } from "./mmdExpression";
 import { EnvironmentRig } from "./environment";
 import { kelvinToRGB, lightGain, placeLight, ROLE_COLORS } from "./lights";
 import type { Selection } from "../state/store";
@@ -198,12 +199,14 @@ export class SceneManager {
       entry.group.position.set(actor.position[0], 0, actor.position[1]);
       entry.group.rotation.y = THREE.MathUtils.degToRad(actor.facing);
 
+      entry.rig.setExpression?.(actor.expression);
       const presets = getAllPresets();
       let pose: ResolvedPose = resolvePose(actor.pose, presets);
+      entry.rig.root.position.y = entry.rig.hipHeight + (actor.elevation ?? 0);
       // gaze：第一遍摆好后取真实头部位置，再反算头颈（§5.6）
       if (actor.gaze) {
-        applyPose(entry.rig, pose);
-        autoGroundRig(entry.rig, actor.elevation ?? 0);
+        applyPose(entry.rig, pose, actor.pose.preset);
+        if (actor.autoGround !== false) autoGroundRig(entry.rig, actor.elevation ?? 0);
         entry.rig.root.updateMatrixWorld(true);
         const head = new THREE.Vector3();
         const marker = entry.rig.markers.get("noseTip") ?? entry.rig.joints.get("head")?.obj;
@@ -215,8 +218,8 @@ export class SceneManager {
             : headByid.get(actor.gaze) ?? cameraPos;
         applyGaze(pose, head, target, actor.facing);
       }
-      applyPose(entry.rig, pose);
-      autoGroundRig(entry.rig, actor.elevation ?? 0);
+      applyPose(entry.rig, pose, actor.pose.preset);
+      if (actor.autoGround !== false) autoGroundRig(entry.rig, actor.elevation ?? 0);
       this.actorBounds.set(actor.id, postedBox(entry.rig.root));
     }
     for (const id of [...this.actors.keys()]) {
@@ -234,7 +237,16 @@ export class SceneManager {
         color: color ?? def?.color ?? "#c9a06b",
       });
     }
-    // GLTF/MMD：先给占位盒，模板加载好后构建真 Rig 并换入
+    const instantiate = (template: THREE.Group): Rig => {
+      const inst = cloneGltf(template);
+      if (def.hideTextures?.length) mmdHideTextures(inst, def.hideTextures);
+      const rig = buildGltfRig(inst, def.height ?? 1.75, def.rotateY ?? 0, resolveBoneMap(def.boneMap ?? "mixamo"));
+      if (def.type === "mmd") rig.setExpression = bindMmdExpression(inst);
+      return rig;
+    };
+    const ready = readyTemplate(def);
+    if (ready) return instantiate(ready);
+    // 首次加载时先给占位盒，模板加载好后构建真 Rig 并换入
     const rig = placeholderRig(def.height ?? 1.75, "#555555");
     entry.placeholderRig = rig;
     const replace = (newRig: Rig | null): void => {
@@ -249,17 +261,9 @@ export class SceneManager {
       }
       this.lastRebuild?.();
     };
-    const loader = def.type === "mmd" ? loadMMDTemplate : loadGLTFTemplate;
-    void loader(`assets/${def.file ?? ""}`)
+    void loadCharacter(def)
       .then((template) => {
-        const inst = cloneGltf(template);
-        if (def.hideTextures?.length) mmdHideTextures(inst, def.hideTextures);
-        replace(buildGltfRig(
-          inst,
-          def.height ?? 1.75,
-          def.rotateY ?? 0,
-          resolveBoneMap(def.boneMap ?? "mixamo"),
-        ));
+        if (entry.placeholderRig === rig) replace(instantiate(template));
       })
       .catch(() => {
         // 失败：占位盒变红
@@ -305,6 +309,7 @@ export class SceneManager {
         entry = { group, buildKey };
         this.props.set(prop.id, entry);
       }
+      entry.group.scale.setScalar(prop.scale ?? 1);
       entry.group.position.set(prop.position[0], prop.elevation ?? 0, prop.position[1]);
       entry.group.rotation.y = THREE.MathUtils.degToRad(prop.facing ?? 0);
       entry.group.visible = true;
@@ -410,8 +415,16 @@ export class SceneManager {
     this.lightGizmos.remove(entry.gizmo);
     entry.gizmo.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh) mesh.geometry.dispose();
+      if (o instanceof THREE.Sprite) {
+        o.material.map?.dispose();
+        o.material.dispose();
+      } else if (mesh.isMesh || o instanceof THREE.Line) {
+        mesh.geometry.dispose();
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) mat.dispose();
+      }
     });
+    entry.light.dispose();
     this.lights.delete(id);
   }
 

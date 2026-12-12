@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as skeletonClone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { Build } from "./mannequin";
-import type { JointName } from "../types";
+import type { JointName, Shot } from "../types";
 import type { ModelLists } from "../state/normalize";
 
 export interface CharacterDef {
@@ -66,6 +66,7 @@ export async function loadManifest(): Promise<Manifest> {
   const localChars = (local?.characters ?? []).filter((c): c is CharacterDef => !!c?.id);
   const props = (raw.props ?? []).filter((p): p is PropDef => !!p?.id);
   const localProps = (local?.props ?? []).filter((p): p is PropDef => !!p?.id);
+  ready.clear();
   manifest = {
     characters: mergeById(chars, localChars),
     props: mergeById(props, localProps),
@@ -97,6 +98,32 @@ export function isSizeableShape(def: PropDef): boolean {
 }
 
 /* ── GLTF（P6）：懒加载 + 缓存 + 克隆 ── */
+
+// 导出和缩略图按镜同步拍摄。已加载的模型可同步克隆，避免切镜时拍到占位盒。
+const ready = new Map<string, THREE.Group>();
+export function readyTemplate(def: CharacterDef): THREE.Group | undefined {
+  return ready.get(def.id);
+}
+
+export async function loadCharacter(def: CharacterDef): Promise<THREE.Group> {
+  const load = def.type === "mmd" ? loadMMDTemplate : loadGLTFTemplate;
+  const template = await load(`assets/${def.file ?? ""}`);
+  ready.set(def.id, template);
+  return template;
+}
+
+export async function preloadCharacters(shots: Shot[]): Promise<void> {
+  const models = new Set(shots.flatMap(shot => shot.actors.map(a => a.model)));
+  await Promise.all([...models].map(async id => {
+    const def = characterDef(id);
+    if (!def || def.type === "procedural" || readyTemplate(def)) return;
+    try {
+      await loadCharacter(def);
+    } catch {
+      throw new Error(`人物模型「${def.name}」加载失败，请检查模型文件`);
+    }
+  }));
+}
 
 const gltfCache = new Map<string, Promise<THREE.Group>>();
 
@@ -190,7 +217,15 @@ function postprocessMMD(root: THREE.Group): void {
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       });
-      if (std.map) std.map.colorSpace = THREE.SRGBColorSpace;
+      if (std.map) {
+        std.map.colorSpace = THREE.SRGBColorSpace;
+        // PMX 的脸和皮肤常带烘焙阴影，暗部留一点原贴图颜色。
+        if (/^(顔|face|body|肌|EyeWhite|目|Eyehilight)$/i.test(m.name)) {
+          std.emissiveMap = std.map;
+          std.emissive.copy(std.color);
+          std.emissiveIntensity = /^(body|肌)$/i.test(m.name) ? 0.10 : 0.22;
+        }
+      }
       return std;
     });
     sm.material = Array.isArray(sm.material) ? converted : converted[0];
@@ -226,7 +261,19 @@ function matchesLayer(m: THREE.Material, keywords: string[]): boolean {
 
 /** 从模板克隆一份独立实例（骨骼动画模型必须用 SkeletonUtils.clone） */
 export function cloneGltf(template: THREE.Group): THREE.Group {
-  return skeletonClone(template) as THREE.Group;
+  const instance = skeletonClone(template) as THREE.Group;
+  // 骨架克隆后材质默认共享；分离实例上的换色、高亮及图层可见性。
+  const materials = new Map<THREE.Material, THREE.Material>();
+  const copy = (mat: THREE.Material): THREE.Material => {
+    if (!materials.has(mat)) materials.set(mat, mat.clone());
+    return materials.get(mat)!;
+  };
+  instance.traverse(o => {
+    if (o instanceof THREE.Mesh) {
+      o.material = Array.isArray(o.material) ? o.material.map(copy) : copy(o.material);
+    }
+  });
+  return instance;
 }
 
 /* ── PMX「付与親」（append transform）── */
@@ -320,13 +367,14 @@ function isAncestorOf(maybeAncestor: THREE.Object3D, node: THREE.Object3D): bool
 
 /** 骨骼查找：兼容 "mixamorig:Hips" 与 "Hips" 两种命名 */
 export function findBone(root: THREE.Object3D, name: string): THREE.Bone | undefined {
-  const target = name.replace(/^mixamorig:/, "");
+  // GLTFLoader 会从节点名移除冒号，例如 mixamorig:LeftArm → mixamorigLeftArm。
+  const target = name.replace(/^mixamorig:?/, "");
   let found: THREE.Bone | undefined;
   root.traverse((o) => {
     if (found) return;
     const b = o as THREE.Bone;
     if (!b.isBone) return;
-    if (b.name === name || b.name.replace(/^mixamorig:/, "") === target) found = b;
+    if (b.name === name || b.name.replace(/^mixamorig:?/, "") === target) found = b;
   });
   return found;
 }

@@ -1,5 +1,5 @@
 // 数学建模回归测试：骨架 FK、动作意图、道具高度、视线、机位。
-// 运行：node --test tools/pose-analysis/analyze.test.mjs
+// 运行：npm run test:pose（需本机 mikoto-pmx.json）
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dirname, resolve } from "node:path";

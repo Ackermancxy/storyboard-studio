@@ -27,11 +27,11 @@ node tools/pose-analysis/analyze.mjs xxx.storyboard.json --shot S03 \
 # 审计当前模型下全部 118 个内置预设，找出「预设本身做不到位」的动作
 node tools/pose-analysis/analyze.mjs --presets --model mikoto
 
-# 接进日常流程：check 会跑 tsc + vitest + 全部预设几何验收
+# 公开仓库可运行的类型检查、单测与样板校验
 npm run check
 
-# 回归测试
-node --test tools/pose-analysis/analyze.selftest.mjs
+# 有本机 mikoto-pmx.json 时，运行回归测试和全部预设几何验收
+npm run check:poses
 ```
 
 `--strict` 在有 error 时返回退出码 1，可接 CI；`--quiet` 只打印每个镜头的结论行。

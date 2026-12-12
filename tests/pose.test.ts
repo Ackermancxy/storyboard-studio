@@ -129,14 +129,14 @@ describe("resolvePose", () => {
   it("预设 + 覆盖：覆盖生效，预设其余保留", () => {
     const p = resolvePose({ preset: "stand", joints: { head: { turn: 20 } } }, presetMap);
     expect(p.head.turn).toBe(20);
-    expect(p.upperArm_L.pitch).toBe(6);
+    expect(p.upperArm_L.pitch).toBe(presetMap.stand.joints!.upperArm_L!.pitch);
   });
 });
 
 describe("mirrorPose（§9 镜像规则）", () => {
   it("_L/_R 互换，中轴关节 side/twist/turn/tilt 取反，其余不动", () => {
     const m = mirrorPose({ joints: {
-      upperArm_L: { pitch: 30, yaw: 40 },
+      upperArm_L: { pitch: 30, yaw: 40, twist: 32 },
       hand_R: { side: 15 },
       head: { turn: 30, nod: 10, tilt: 5 },
       hips: { twist: -20, bend: 15 },
@@ -144,6 +144,7 @@ describe("mirrorPose（§9 镜像规则）", () => {
     const j = m.joints!;
     expect(j.upperArm_R!.pitch).toBe(30);
     expect(j.upperArm_R!.yaw).toBe(40);
+    expect(j.upperArm_R!.twist).toBe(32);
     expect(j.upperArm_L).toBeUndefined();
     expect(j.hand_L!.side).toBe(-15);
     expect(j.head!.turn).toBe(-30);

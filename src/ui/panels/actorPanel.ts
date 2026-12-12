@@ -1,9 +1,10 @@
 // P2：人物属性面板。滑杆拖动中实时预览（beginDragOnce 抓快照），松手 endDrag 入撤销栈；gaze 在 P3 加。
+import { showPresetManager } from "../modals";
 import GUI from "lil-gui";
 import type { JointName, JointParamKey, Actor } from "../../types";
-import { JOINT_LIMITS, mirrorPose } from "../../scene/rig";
+import { JOINT_LIMITS, mirrorPose, resolvePose } from "../../scene/rig";
 import { getManifest } from "../../scene/assets";
-import { loadUserPresets, upsertUserPreset, invalidatePresetCache } from "../../data/userPresets";
+import { getAllPresets, loadUserPresets, upsertUserPreset, invalidatePresetCache } from "../../data/userPresets";
 import { POSE_PRESETS } from "../../data/poses";
 import type { PanelCtx } from "../Inspector";
 
@@ -57,7 +58,9 @@ export function buildActorPanel(gui: GUI, ctx: PanelCtx, actor: Actor): void {
   f0.add({ model: actor.model }, "model", charOptions)
     .name("模型")
     .onChange((v: string) => store.transact(() => { actor.model = v; }));
-  f0.add(actor, "label").name("名称").onFinishChange(() => store.touch());
+  f0.add({ label: actor.label ?? "" }, "label").name("名称").onFinishChange((label: string) => {
+    if (label !== actor.label) store.transact(() => { actor.label = label; });
+  });
   slider(f0, { x: actor.position[0] }, "x", "位置 X", (v) => { actor.position[0] = Math.round(v * 100) / 100; });
   slider(f0, { z: actor.position[1] }, "z", "位置 Z", (v) => { actor.position[1] = Math.round(v * 100) / 100; });
   slider(f0, { facing: actor.facing }, "facing", "朝向 °", (v) => { actor.facing = Math.round(v); });
@@ -73,9 +76,18 @@ export function buildActorPanel(gui: GUI, ctx: PanelCtx, actor: Actor): void {
       store.endDrag();
       requestRender();
     });
-  f0.add({ del: () => deleteActor(ctx, actor.id) }, "del").name("🗑 删除");
+  f0.add({ del: () => store.deleteActor(actor.id) }, "del").name("🗑 删除");
 
   const fp = gui.addFolder("姿势");
+  if (getManifest().characters.some(c => c.id === actor.model && c.type === "mmd")) {
+    fp.add({ expression: actor.expression ?? "" }, "expression", {
+      原表情: "", 微笑: "smile", 开怀笑: "laugh", 惊讶: "surprise", 若有所思: "pensive",
+    }).name("表情").onChange((value: Actor["expression"] | "") => {
+      store.transact(() => { actor.expression = value || undefined; });
+    });
+  }
+  const presets = getAllPresets();
+  const actual = resolvePose(actor.pose, presets);
   const presetOpts: Record<string, string> = {};
   for (const p of POSE_PRESETS) presetOpts[`${p.name} ${p.id}`] = p.id;
   for (const up of loadUserPresets()) presetOpts[`${up.name} ${up.id}`] = up.id;
@@ -89,7 +101,7 @@ export function buildActorPanel(gui: GUI, ctx: PanelCtx, actor: Actor): void {
     });
   fp.add({ mirror: () => {
     store.transact(() => {
-      actor.pose = mirrorPose(actor.pose);
+      actor.pose = mirrorPose({ preset: actor.pose.preset, joints: resolvePose(actor.pose, presets) });
     });
     ctx.rebuildPanel();
   } }, "mirror").name("⇄ 镜像左右");
@@ -100,7 +112,7 @@ export function buildActorPanel(gui: GUI, ctx: PanelCtx, actor: Actor): void {
     invalidatePresetCache();
     ctx.rebuildPanel();
   } }, "save").name("💾 存当前为预设");
-  fp.add({ manage: () => void import("../modals").then((m) => m.showPresetManager()) }, "manage")
+  fp.add({ manage: showPresetManager }, "manage")
     .name("⚙ 管理预设…");
 
   for (const [groupName, names] of JOINT_GROUPS) {
@@ -108,7 +120,7 @@ export function buildActorPanel(gui: GUI, ctx: PanelCtx, actor: Actor): void {
     for (const jn of names) {
       const jf = folder.addFolder(JOINT_LABELS[jn]);
       for (const [pk, range] of Object.entries(JOINT_LIMITS[jn]) as [JointParamKey, [number, number]][]) {
-        jf.add({ [pk]: actor.pose.joints?.[jn]?.[pk] ?? 0 }, pk)
+        jf.add({ [pk]: actual[jn][pk] ?? 0 }, pk)
           .name(PARAM_LABELS[pk])
           .min(range[0]).max(range[1]).step(1)
           .onChange((v: number) => {
@@ -116,9 +128,8 @@ export function buildActorPanel(gui: GUI, ctx: PanelCtx, actor: Actor): void {
             store.preview(() => {
               actor.pose.joints ??= {};
               actor.pose.joints[jn] ??= {};
-              const rounded = Math.round(v);
-              actor.pose.joints[jn]![pk] = rounded;
-              if (rounded === 0) delete actor.pose.joints[jn]![pk]; // 0 不占数据
+              // 0 也可能是对预设非零角度的显式覆盖。
+              actor.pose.joints[jn]![pk] = Math.round(v);
             });
           })
           .onFinishChange(() => {
@@ -128,23 +139,4 @@ export function buildActorPanel(gui: GUI, ctx: PanelCtx, actor: Actor): void {
       }
     }
   }
-}
-
-export function deleteActor(ctx: PanelCtx, id: string): void {
-  const { store } = ctx;
-  store.transact((p) => {
-    const shot = p.shots[store.shotIndex];
-    shot.actors = shot.actors.filter((a) => a.id !== id);
-    const cam = shot.camera;
-    if (Array.isArray(cam.subject)) {
-      cam.subject = cam.subject.filter((s) => s !== id);
-      if (cam.subject.length === 0) cam.subject = undefined;
-    } else if (cam.subject === id) {
-      cam.subject = undefined;
-    }
-    shot.lights.forEach((l) => {
-      if (l.subject === id) l.subject = shot.actors[0]?.id;
-    });
-  });
-  store.setSelected(null);
 }

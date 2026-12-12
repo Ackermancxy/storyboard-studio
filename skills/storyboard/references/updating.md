@@ -60,9 +60,9 @@ node scripts/install.mjs --skill-only   # 同步更新 skill 文档
 - [ ] `skills/storyboard/examples/放学后不想回家.storyboard.json`（样板仍能通过校验）
 - [ ] `skills/storyboard/SKILL.md`（流程、工具速查、预设数量）
 - [ ] `README.md`（特性、命令、目录）
-- [ ] `npm run check`（tsc + vitest）
+- [ ] `npm run check`（类型检查、单测与两个样板校验）；有本机模型实测档案时另跑 `npm run check:poses`（姿势分析器自测与预设验收）
 - [ ] `npm run build`
-- [ ] 用样板跑 `node skills/storyboard/references/validate.js ...`，应输出「10 镜全部通过」
+- [ ] 用样板跑 `node skills/storyboard/references/validate.js ...`，分别确认 10 镜和 13 镜全部通过
 - [ ] 浏览器冒烟：打开工具、切一个环境预设、导出 PNG / 分镜表 PNG / CSV
 
 ## 版本与兼容性

@@ -13,7 +13,7 @@ const PITCH_LIMIT = THREE.MathUtils.degToRad(85);
 
 function isTyping(e: Event): boolean {
   const t = e.target as HTMLElement | null;
-  return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+  return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
 }
 
 /** 飞行目标：视图相机 / 机位相机 / 选中对象 */

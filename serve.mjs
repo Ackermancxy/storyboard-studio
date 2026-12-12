@@ -109,12 +109,17 @@ async function handleFileApi(req, res, url) {
 
   if (req.method === "GET" || req.method === "HEAD") {
     try {
-      const [content, st] = await Promise.all([fsp.readFile(file, "utf8"), fsp.stat(file)]);
+      const st = await fsp.stat(file);
       if (req.method === "HEAD") {
         send(res, 200, "", { "Content-Type": "application/json; charset=utf-8" });
         return;
       }
       watchFile(file, st.mtimeMs); // 页面读过的文件进入监听，外部改动经 SSE 推回
+      if (url.searchParams.get("since") === String(st.mtimeMs)) {
+        sendJson(res, 200, { ok: true, mtimeMs: st.mtimeMs, unchanged: true });
+        return;
+      }
+      const content = await fsp.readFile(file, "utf8");
       sendJson(res, 200, { ok: true, path: file, mtimeMs: st.mtimeMs, content });
     } catch (err) {
       if (err && err.code === "ENOENT") {
@@ -190,6 +195,7 @@ const sseClients = new Set();
 const dirWatchers = new Map(); // 目录 → FSWatcher（一目录一 watcher，rename 原子写也触发）
 const watchedFiles = new Map(); // 文件 → 上次广播的 mtimeMs
 const pendingWatch = new Map(); // 文件 → debounce timer
+const pendingWrites = new Map();
 
 function broadcast(obj) {
   const data = `data: ${JSON.stringify(obj)}\n\n`;
@@ -275,7 +281,19 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === "/api/file") {
     try {
-      await handleFileApi(req, res, url);
+      if (req.method === "PUT") {
+        const file = resolveUserPath(url.searchParams.get("path"));
+        const previous = pendingWrites.get(file) ?? Promise.resolve();
+        const current = previous.catch(() => {}).then(() => handleFileApi(req, res, url));
+        pendingWrites.set(file, current);
+        try {
+          await current;
+        } finally {
+          if (pendingWrites.get(file) === current) pendingWrites.delete(file);
+        }
+      } else {
+        await handleFileApi(req, res, url);
+      }
     } catch (err) {
       const status = err instanceof HttpError ? err.status : 500;
       sendJson(res, status, { ok: false, error: err instanceof Error ? err.message : String(err) });

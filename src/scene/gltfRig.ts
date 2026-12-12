@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import type { JointName } from "../types";
 import { computeRestFrames, isLimbJoint, restFrameOf, type Rig } from "./rig";
+import { bindMmdArms } from "./mmdArms";
 import { collectMmdGrants, findBone } from "./assets";
 
 /** Mixamo 骨骼名表（含 mixamorig: 前缀变体，findBone 已兼容） */
@@ -54,7 +55,10 @@ export function buildGltfRig(
   wrapper.add(model);
 
   // 归一化身高 + 朝向修正
-  const box = new THREE.Box3().setFromObject(model);
+  // 先更新蒙皮绑定矩阵，再从实际顶点取高度。克隆的 Xbot 带 0.01 的父级缩放，
+  // 在骨架更新前取包围盒会把缩放算两次，导致场景里人物大了 100 倍。
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model, true);
   const rawH = box.max.y - box.min.y;
   const s = height / (rawH || 1);
   wrapper.scale.setScalar(s);
@@ -78,9 +82,9 @@ export function buildGltfRig(
   for (const j of objs.keys()) {
     if (!isLimbJoint(j)) continue;
     const childName = childOf[j] ?? (j.startsWith("lowerArm")
-      ? `hand_${j.slice(-2)}`
+      ? `hand_${j.slice(-1)}`
       : j.startsWith("lowerLeg")
-        ? `foot_${j.slice(-2)}`
+        ? `foot_${j.slice(-1)}`
         : undefined);
     const child = childName as JointName | undefined;
     const bone = objs.get(j);
@@ -115,5 +119,6 @@ export function buildGltfRig(
   }));
   if (grants.length > 0) rig.grants = grants;
 
+  if (grants.length) rig.finishArms = bindMmdArms(rig);
   return rig;
 }

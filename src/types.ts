@@ -15,6 +15,12 @@ export interface Project {
   aspect: Aspect;
   sensor: Sensor;
   shots: Shot[];
+  album?: {
+    coverId?: string;
+    intro?: string;
+    preparation?: string;
+    includeNotes?: boolean;
+  };
 }
 
 export interface Shot {
@@ -22,6 +28,9 @@ export interface Shot {
   name: string;
   description: string;
   notes?: string;
+  chapter?: string; // 本镜开始的章节名
+  cue?: string; // 给出镜者的现场口令
+  exposure?: string; // 实拍曝光建议
   duration?: number; // 秒
   camera: CameraSpec;
   actors: Actor[];
@@ -56,7 +65,11 @@ export interface Pose {
   joints?: Partial<Record<JointName, JointParams>>; // 再逐项覆盖
 }
 
+export const EXPRESSIONS = ["smile", "laugh", "surprise", "pensive"] as const;
+export type Expression = (typeof EXPRESSIONS)[number];
+
 export interface Actor {
+  expression?: Expression; // PMX 表情，省略时保持模型原貌
   id: string; // "A"、"B"…，镜内唯一，camera.subject 引用它
   label?: string;
   model: string; // manifest 里的 character id
@@ -88,6 +101,7 @@ export interface CameraSpec {
   subject?: string | string[]; // actor id；数组 = 取中点
   shotSize?: ShotSize; // 默认 MS
   azimuth?: number; // 相对被摄者朝向，默认 0
+  azimuthReference?: "subject" | "world"; // 默认跟随主体朝向
   angle?: CameraAngle;
   elevation?: number; // 写了就覆盖 angle
   placement?: Placement;

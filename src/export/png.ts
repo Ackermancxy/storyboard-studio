@@ -8,39 +8,37 @@ import type { SceneManager } from "../scene/SceneManager";
 import type { Store } from "../state/store";
 import { aspectDims, OffscreenRenderer } from "./render";
 import { renderLightMapCanvas } from "./lightmap";
+import { buildTimeline, timecode } from "../state/timeline";
 import { downloadDataURL } from "./files";
 
 const FONT = 'system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
 
 /** 单镜 PNG：长边 1920 */
-export function exportShotPNG(
+export async function exportShotPNG(
   store: Store,
   sm: SceneManager,
   scene: THREE.Scene,
   withOverlay: boolean,
-): void {
+): Promise<void> {
   const off = new OffscreenRenderer(scene, sm);
   const { w, h } = aspectDims(aspectValue(store.project.aspect), 1920);
-  const url = off.renderShot(store.project, store.shotIndex, w, h);
-  const filename = `${store.project.title}_${store.shot.id}.png`;
-  if (withOverlay) {
+  const shot = structuredClone(store.shot);
+  const filename = `${store.project.title}_${shot.id}.png`;
+  try {
+    const url = off.renderShot(store.project, store.shotIndex, w, h);
+    if (!withOverlay) return downloadDataURL(url, filename);
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext("2d")!;
-    const img = new Image();
-    img.addEventListener("load", () => {
-      ctx.drawImage(img, 0, 0);
-      drawOverlay(ctx, store.shot, w, h);
-      off.restore(store);
-      off.dispose();
-      downloadDataURL(canvas.toDataURL("image/png"), filename);
-    });
-    img.src = url;
-  } else {
+    const img = await loadImage(url);
+    if (!img) throw new Error("无法解码当前镜头 PNG");
+    ctx.drawImage(img, 0, 0);
+    drawOverlay(ctx, shot, w, h);
+    downloadDataURL(canvas.toDataURL("image/png"), filename);
+  } finally {
     off.restore(store);
     off.dispose();
-    downloadDataURL(url, filename);
   }
 }
 
@@ -102,28 +100,32 @@ export async function exportContactSheet(
   scene: THREE.Scene,
 ): Promise<void> {
   const off = new OffscreenRenderer(scene, sm);
-  const project = store.project;
+  const project = structuredClone(store.project);
   // 效果图按项目画幅渲染，竖画幅不会被拉伸；600 长边已经比表格单元格大一倍
   const dims = aspectDims(aspectValue(project.aspect), 600);
   const pages = Math.ceil(project.shots.length / ROWS_PER_PAGE);
   // 逐页渲染：一次只在显存里保留 4 张效果图，10 镜以上的长项目不会把显卡压垮
-  for (let p = 0; p < pages; p++) {
-    const cells: SheetCell[] = [];
-    const end = Math.min(project.shots.length, (p + 1) * ROWS_PER_PAGE);
-    for (let i = p * ROWS_PER_PAGE; i < end; i++) {
-      cells.push({
-        image: off.renderShot(project, i, dims.w, dims.h),
-        light: renderLightMapCanvas(project.title, project.shots[i], false, COL_LIGHT - 16, true),
-      });
+  try {
+    for (let p = 0; p < pages; p++) {
+      const cells: SheetCell[] = [];
+      const end = Math.min(project.shots.length, (p + 1) * ROWS_PER_PAGE);
+      for (let i = p * ROWS_PER_PAGE; i < end; i++) {
+        cells.push({
+          image: off.renderShot(project, i, dims.w, dims.h),
+          light: renderLightMapCanvas(project.title, project.shots[i], false, COL_LIGHT - 16, true, sm.cameraState),
+        });
+      }
+      off.restore(store);
+      const canvas = document.createElement("canvas");
+      canvas.width = SHEET_W;
+      canvas.height = SHEET_H;
+      await drawTablePage(canvas.getContext("2d")!, project, p, pages, cells);
+      downloadDataURL(canvas.toDataURL("image/png"), `${project.title}_分镜表_p${p + 1}.png`);
     }
-    const canvas = document.createElement("canvas");
-    canvas.width = SHEET_W;
-    canvas.height = SHEET_H;
-    await drawTablePage(canvas.getContext("2d")!, project, p, pages, cells);
-    downloadDataURL(canvas.toDataURL("image/png"), `${project.title}_分镜表_p${p + 1}.png`);
+  } finally {
+    off.restore(store);
+    off.dispose();
   }
-  off.restore(store);
-  off.dispose();
 }
 
 async function drawTablePage(
@@ -140,11 +142,11 @@ async function drawTablePage(
   // 页眉
   ctx.fillStyle = "#111";
   ctx.font = `bold 27px ${FONT}`;
-  ctx.fillText(project.title, MARGIN, MARGIN + 26);
+  ctx.fillText(project.title, MARGIN, MARGIN + 26, SHEET_W - MARGIN * 2 - 540);
   ctx.font = `14px ${FONT}`;
   ctx.fillStyle = "#777";
   const sensorZh = { FF: "全画幅", APSC: "APS-C", M43: "M43" }[project.sensor];
-  const sub = `分镜表 · ${project.shots.length} 镜 · 画幅 ${project.aspect} · ${sensorZh} · 第 ${page + 1}/${pageCount} 页`;
+  const sub = `分镜表 · ${project.shots.length} 镜 · ${timecode(buildTimeline(project.shots).total)} · 画幅 ${project.aspect} · ${sensorZh} · 第 ${page + 1}/${pageCount} 页`;
   ctx.textAlign = "right";
   ctx.fillText(sub, SHEET_W - MARGIN, MARGIN + 23);
   ctx.textAlign = "left";

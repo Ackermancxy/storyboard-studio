@@ -26,6 +26,7 @@ type FileReply = {
 export interface FileSyncApi {
   path(): string | null;
   bind(rawPath: string, mode?: "load" | "overwrite"): Promise<boolean>;
+  savePending(): Promise<boolean>;
   unbind(): void;
 }
 
@@ -45,15 +46,18 @@ export function initFileSync(store: Store): void {
   const takeBtn = document.getElementById("sync-take");
   if (!btnBind || !statusEl || !banner || !bannerText || !keepBtn || !takeBtn) return;
 
-  let bound: string | null = localStorage.getItem(LS_PATH);
+  const remembered = localStorage.getItem(LS_PATH);
+  let bound: string | null = null;
   let lastMtime = 0;
   /** 最后一次与磁盘一致的内容（我们自己写出的那份），用来判断是否真的有改动 */
   let lastWritten = "";
   let dirty = false;
   let applying = false;
   let writing = false;
+  let bindingGeneration = 0;
+  let bindRequest = 0;
   let writeTimer: number | undefined;
-  let bannerTimer: number | undefined;
+  let polling = false;
   let conflict: { content: string; mtimeMs: number } | null = null;
 
   const serialize = (): string => JSON.stringify(store.project, null, 2);
@@ -70,7 +74,7 @@ export function initFileSync(store: Store): void {
   function showBanner(text: string): void {
     bannerText!.textContent = text;
     banner!.hidden = false;
-    window.clearTimeout(bannerTimer);
+
   }
 
   function hideBanner(): void {
@@ -84,9 +88,11 @@ export function initFileSync(store: Store): void {
       : "绑定一个 .storyboard.json：改动实时写回，AI 改文件时自动刷新";
   }
 
-  async function apiGet(path: string): Promise<{ status: number } & FileReply> {
+  async function apiGet(path: string, since?: number): Promise<{ status: number } & FileReply> {
     try {
-      const r = await fetch(`/api/file?path=${encodeURIComponent(path)}`);
+      const params = new URLSearchParams({ path });
+      if (since !== undefined) params.set("since", String(since));
+      const r = await fetch(`/api/file?${params}`);
       const j = (await r.json()) as FileReply;
       return { status: r.status, ...j };
     } catch (err) {
@@ -109,7 +115,7 @@ export function initFileSync(store: Store): void {
   }
 
   /** 把磁盘内容灌进 store；保留镜头与选中项 */
-  function applyRemote(res: { content?: string; mtimeMs?: number }): boolean {
+  function applyRemote(res: { content?: string; mtimeMs?: number }, newBinding = false): boolean {
     if (typeof res.content !== "string") return false;
     let raw: unknown;
     try {
@@ -127,7 +133,7 @@ export function initFileSync(store: Store): void {
     }
     applying = true;
     try {
-      store.externalReplace(project);
+      store.externalReplace(project, newBinding);
     } finally {
       applying = false;
     }
@@ -141,7 +147,10 @@ export function initFileSync(store: Store): void {
   }
 
   async function flush(force = false): Promise<void> {
-    if (!bound || writing) return;
+    if (!bound) return;
+    const requestedGeneration = bindingGeneration;
+    while (writing) await new Promise((resolve) => window.setTimeout(resolve, 50));
+    if (!bound || requestedGeneration !== bindingGeneration) return;
     const content = serialize();
     if (!force && content === lastWritten) {
       dirty = false;
@@ -149,16 +158,23 @@ export function initFileSync(store: Store): void {
     }
     if (conflict && !force) return;
     writing = true;
+    const generation = bindingGeneration;
+    const target = bound;
     setStatus("保存中…", "saving");
-    const res = await apiPut(bound, content, force ? undefined : lastMtime);
+    const res = await apiPut(target, content, force ? undefined : lastMtime);
     writing = false;
+    if (generation !== bindingGeneration) {
+      if (dirty && bound) scheduleWrite();
+      return;
+    }
     if (res.ok) {
       if (typeof res.mtimeMs === "number") lastMtime = res.mtimeMs;
       lastWritten = content;
-      dirty = false;
+      dirty = serialize() !== content;
       conflict = null;
       hideBanner();
-      setStatus(`已保存 ${timeStr()}`, "ok");
+      setStatus(dirty ? "未保存…" : `已保存 ${timeStr()}`, dirty ? "warn" : "ok");
+      if (dirty) scheduleWrite();
       return;
     }
     if (res.status === 409) {
@@ -177,10 +193,15 @@ export function initFileSync(store: Store): void {
   }
 
   async function poll(): Promise<void> {
-    if (!bound || writing) return;
-    const res = await apiGet(bound);
+    if (!bound || writing || polling) return;
+    const generation = bindingGeneration;
+    const base = lastMtime;
+    polling = true;
+    const res = await apiGet(bound, base);
+    polling = false;
+    if (generation !== bindingGeneration || writing || base !== lastMtime || res.unchanged) return;
     if (!res.ok || typeof res.mtimeMs !== "number") return;
-    if (Math.abs(res.mtimeMs - lastMtime) < 0.5) return;
+    if (res.mtimeMs === lastMtime) return;
 
     // 磁盘变了
     if (dirty || conflict) {
@@ -192,39 +213,59 @@ export function initFileSync(store: Store): void {
     applyRemote(res);
   }
 
-  /** 绑定并载入（文件不存在则用当前项目创建）；成功返回 true */
-  async function bind(rawPath: string, mode: "load" | "overwrite" = "load"): Promise<boolean> {
+  /** 文件通过解析后才切换绑定。等待磁盘期间若用户继续编辑，保留原项目。 */
+  async function bind(rawPath: string, mode: "load" | "overwrite" = "load", restoring = false): Promise<boolean> {
+    const request = ++bindRequest;
+    if (!(await savePending()) || request !== bindRequest) return false;
+    const original = serialize();
     const res = await apiGet(rawPath);
-    if (res.ok) {
-      bound = res.path ?? rawPath;
-      localStorage.setItem(LS_PATH, bound);
-      updateButton();
-      if (mode === "overwrite") {
-        lastMtime = res.mtimeMs ?? 0;
-        lastWritten = "";
-        dirty = true;
-        hideBanner();
-        await flush(true);
-        return true;
-      }
-      return applyRemote(res);
+    if (request !== bindRequest) return false;
+    if (original !== serialize() || dirty || writing || conflict) {
+      if (restoring) localStorage.removeItem(LS_PATH);
+      setStatus("项目已有改动，已取消换绑", "warn");
+      return false;
     }
-    if (res.status === 404 && res.path) {
-      bound = res.path;
-      localStorage.setItem(LS_PATH, bound);
-      updateButton();
-      lastMtime = 0;
-      lastWritten = "";
-      dirty = true;
-      hideBanner();
-      await flush(true);
-      return true;
+    const creating = !restoring && res.status === 404 && !!res.path;
+    if (!res.ok && !creating) {
+      const reason = res.error || `HTTP ${res.status}`;
+      if (restoring) setStatus(`未绑定：${reason}`, "err");
+      else window.alert(`绑定失败：${reason}`);
+      return false;
     }
-    window.alert(`绑定失败：${res.error || `HTTP ${res.status}`}`);
-    return false;
+    const target = res.path ?? rawPath;
+    const load = res.ok && mode === "load";
+    if (load && !applyRemote(res, target !== bound)) return false;
+    bindingGeneration++;
+    window.clearTimeout(writeTimer);
+    bound = target;
+    localStorage.setItem(LS_PATH, bound);
+    updateButton();
+    if (load) return true;
+
+    store.resetHistory();
+    lastMtime = res.mtimeMs ?? 0;
+    lastWritten = "";
+    dirty = true;
+    conflict = null;
+    hideBanner();
+    store.touch();
+    await flush();
+    return !dirty;
+  }
+
+  async function savePending(): Promise<boolean> {
+    if (bound && (dirty || writing)) await flush();
+    if (dirty || conflict) {
+      setStatus("请先处理未保存的更改", "warn");
+      return false;
+    }
+    return true;
   }
 
   function unbind(): void {
+    bindRequest++;
+    bindingGeneration++;
+    window.clearTimeout(writeTimer);
     bound = null;
     localStorage.removeItem(LS_PATH);
     lastMtime = 0;
@@ -236,7 +277,7 @@ export function initFileSync(store: Store): void {
     setStatus("未绑定文件", "");
   }
 
-  btnBind.addEventListener("click", () => {
+  btnBind.addEventListener("click", async () => {
     const input = window.prompt(
       "绑定 .storyboard.json 路径（点「打开」选文件会自动绑定，一般不用手填）。\n" +
         "留空并确定 = 解除绑定；路径前加 ! = 用当前项目覆盖该文件。",
@@ -245,6 +286,7 @@ export function initFileSync(store: Store): void {
     if (input === null) return;
     let p = input.trim();
     if (!p) {
+      if (!(await savePending())) return;
       unbind();
       return;
     }
@@ -269,11 +311,12 @@ export function initFileSync(store: Store): void {
   });
 
   // 所有 store 变更：内容真的变了才标脏 + 防抖写回
-  store.subscribe(() => {
-    if (applying || !bound) return;
+  store.subscribe((change) => {
+    if (change === "navigate" || applying || !bound) return;
     const content = serialize();
-    if (content === lastWritten) {
+    if (content === lastWritten && !writing) {
       dirty = false;
+      if (!conflict) setStatus("已同步", "ok");
       return;
     }
     dirty = true;
@@ -287,17 +330,21 @@ export function initFileSync(store: Store): void {
   });
 
   updateButton();
-  if (bound) {
+  if (remembered) {
     setStatus("连接中…", "saving");
-    void apiGet(bound).then((res) => {
-      if (res.ok) applyRemote(res); // 刷新/重开后以磁盘为准（绑定持久，不用重选）
-      else if (res.status === 404) setStatus("文件不存在", "err");
-      else setStatus(`连接失败：${res.error || res.status}`, "err");
-    });
+    void bind(remembered, "load", true);
   } else {
     setStatus("未绑定文件", "");
   }
 
+  window.addEventListener("beforeunload", (e) => {
+    if (!dirty && !writing && !conflict) return;
+    e.preventDefault();
+    e.returnValue = true;
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && dirty && !writing) void flush();
+  });
   window.setInterval(() => void poll(), POLL_MS);
 
   // 服务端 fs.watch → SSE 即时推送；1s 轮询只作兜底
@@ -315,5 +362,5 @@ export function initFileSync(store: Store): void {
     /* EventSource 不可用就靠轮询 */
   }
 
-  apiSingleton = { path: () => bound, bind, unbind };
+  apiSingleton = { path: () => bound, bind, savePending, unbind };
 }

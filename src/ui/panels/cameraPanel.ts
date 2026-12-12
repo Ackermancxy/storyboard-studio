@@ -67,6 +67,17 @@ export function buildCameraPanel(gui: GUI, ctx: PanelCtx, shot: Shot): void {
   }
 
   const fs = gui.addFolder("景别与角度");
+  fs.add({ reference: cam.azimuthReference ?? "subject" }, "reference", { 跟随人物: "subject", 固定方向: "world" })
+    .name("机位方向")
+    .onChange((v: "subject" | "world") => store.transact(() => {
+      const actor = shot.actors.find((a) => a.id === (Array.isArray(cam.subject) ? cam.subject[0] : cam.subject)) ?? shot.actors[0];
+      const facing = actor?.facing ?? 0;
+      if (v !== (cam.azimuthReference ?? "subject")) {
+        const angle = (cam.azimuth ?? 0) + (v === "world" ? facing : -facing);
+        cam.azimuth = ((angle + 180) % 360 + 360) % 360 - 180;
+      }
+      cam.azimuthReference = v;
+    }));
   fs.add({ shotSize: cam.shotSize ?? "MS" }, "shotSize", shotSizeNames)
     .name("景别")
     .onChange((v: ShotSize) => store.transact(() => { cam.shotSize = v; }));

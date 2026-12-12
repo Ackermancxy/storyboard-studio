@@ -21,10 +21,15 @@ const TEMPLATE = `你是一名电影/商业摄影分镜师。根据我描述的�
   }]
 }
 
+【节奏】每镜 duration 用秒表示，范围 0.5–60，按动作和阅读时间安排。若指定总时长，逐镜相加核对。description 会进入预演字幕和审阅页，内部拍摄提醒放入 notes。
+
+【写真分镜本】拍摄写真时，在项目顶层加 album 对象，含 coverId（封面镜号）、intro（封面引言）、preparation（拍摄准备）。每章首镜写 chapter 章名，每镜写 cue 现场口令和 exposure 曝光建议，均为字符串。内部备注由使用者在编排窗口决定是否导出。
+
 【机位 camera】
 - shotSize：ECU 大特写(眼) / CU 特写(头肩) / MCU 近景(胸上) / MS 中景(腰上) / MLS 中全景(膝上) / FS 全景 / WS 远景 / EWS 大远景
 - focalLength：等效全画幅焦段 mm
 - azimuth：绕被摄者水平转，相对其朝向。0 正面，45 前侧 3/4，+90 拍其左侧（画面中人物脸朝左），-90 拍其右侧，180 背后
+- azimuthReference 默认 "subject" 跟随主体，固定世界方向时写 "world"。
 - angle：eye 平视 / high 俯拍 / low 仰拍 / overhead 顶拍 / worm 贴地仰拍；也可直接写 elevation（度，正 = 俯拍）
 - placement：center / left-third / right-third，主体在画面中的位置
 - roll：荷兰角（度）
@@ -38,7 +43,7 @@ const TEMPLATE = `你是一名电影/商业摄影分镜师。根据我描述的�
 - upperArm_L/R、upperLeg_L/R：pitch（0 垂下，90 水平，180 举过头），yaw（0 朝前，90 向外侧，负 = 往身前内收，180 = 向后），twist 内旋为正
 - lowerArm_L/R：bend 屈肘 0–150；lowerLeg_L/R：bend 屈膝 0–150
 - hand_L/R：bend、side；foot_L/R：point 绷脚为正
-gaze："camera" 表示看镜头，或填另一个人物的 id。
+gaze："camera" 表示看镜头，或填另一个人物的 id。PMX 人物可选 expression（smile 微笑、laugh 开怀笑、surprise 惊讶、pensive 若有所思），依赖对应面部表情键。
 
 【灯光 lights】role：key 主光 / fill 辅光 / rim 轮廓光 / back 背景光 / practical 场景内光源 / ambient 环境光。azimuth 规则同机位，elevation 为灯的仰角，colorTemp 单位 K。
 

@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import {
   JOINT_NAMES,
+  type Expression,
   type JointName,
   type JointParamKey,
   type JointParams,
@@ -60,6 +61,8 @@ export interface Rig {
   height: number; // 静止站立总高（米）
   hipHeight: number; // 髋关节静止高度（root 的基准 y）
   markers: Map<string, THREE.Object3D>; // 测试/gaze 用的参照点（鼻尖、肘、腕…）
+  setExpression?: (expression?: Expression) => void;
+  finishArms?: (pose: ResolvedPose, preset: string) => void;
   grants?: RigGrant[]; // 付与骨（GLTF/木头人没有）
 }
 
@@ -106,7 +109,7 @@ const _qg = new THREE.Quaternion();
 const IDENT = new THREE.Quaternion();
 
 /** 把已解析的姿势应用到 rig（SPEC §5.3 公式 + §5.4 通用 local = restLocal·(R⁻¹·q·R)） */
-export function applyPose(rig: Rig, pose: ResolvedPose): void {
+export function applyPose(rig: Rig, pose: ResolvedPose, preset = ""): void {
   const grants = rig.grants ?? [];
   for (const name of JOINT_NAMES) {
     const joint = rig.joints.get(name);
@@ -162,6 +165,7 @@ export function applyPose(rig: Rig, pose: ResolvedPose): void {
       g.obj.quaternion.copy(g.restLocal).multiply(_rInv.multiply(_qg).multiply(g.restRootFrame));
     }
   }
+  rig.finishArms?.(pose, preset);
 }
 
 /** 任意骨骼的静止局部旋转 / 相对人物根的朝向（构建 RigGrant 用） */
@@ -190,6 +194,7 @@ export function mirrorPose(pose: Pose): Pose {
         : (name as JointName);
     const out: JointParams = { ...params };
     for (const k of MIRROR_FLIP_KEYS) {
+      if (k === "twist" && isLimbJoint(name as JointName)) continue; // 左右内旋已由 applyPose 处理
       if (out[k] !== undefined) out[k] = -out[k]!;
     }
     joints[flipped] = out;

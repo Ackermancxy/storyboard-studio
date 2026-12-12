@@ -55,29 +55,32 @@ export function sampleProject(): Project {
 /** 新建镜头的默认三点光在 shotFactory 里，这里 re-export 方便旧引用 */
 export { defaultLights } from "./shotFactory";
 
+type Snapshot = { project: Project; shotIndex: number; selected: Selection };
+type Change = "edit" | "navigate";
+
 export class Store {
   project: Project;
   shotIndex = 0;
   selected: Selection = null;
   /** 每次 transact/undo/redo/replace 递增；UI 用它判断面板是否需要重建 */
   revision = 0;
-  private undoStack: Project[] = [];
-  private redoStack: Project[] = [];
-  private pending: Project | null = null;
-  private listeners = new Set<() => void>();
+  private undoStack: Snapshot[] = [];
+  private redoStack: Snapshot[] = [];
+  private pending: Snapshot | null = null;
+  private listeners = new Set<(change: Change) => void>();
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     this.project = loadStored() ?? sampleProject();
   }
 
-  subscribe(fn: () => void): () => void {
+  subscribe(fn: (change: Change) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
-  private emit(): void {
-    for (const fn of [...this.listeners]) fn();
-    this.scheduleSave();
+  private emit(change: Change = "edit"): void {
+    if (change === "edit") this.scheduleSave();
+    for (const fn of [...this.listeners]) fn(change);
   }
 
   get shot(): Shot {
@@ -88,6 +91,7 @@ export class Store {
   transact(fn: (p: Project) => void): void {
     this.pushUndo();
     fn(this.project);
+    this.clampIndices();
     this.revision++;
     this.emit();
   }
@@ -102,22 +106,42 @@ export class Store {
   }
   /** 拖动开始时抓快照（重复调用不覆盖）——lil-gui 没有 onStartChange，用这个兜底 */
   beginDragOnce(): void {
-    if (!this.pending) this.pending = structuredClone(this.project);
+    if (!this.pending) this.pending = this.snapshot();
   }
   beginDrag(): void {
-    this.pending = structuredClone(this.project);
+    this.pending = this.snapshot();
   }
   endDrag(): void {
     if (!this.pending) return;
     this.undoStack.push(this.pending);
-    if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
+    while (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
     this.redoStack = [];
     this.pending = null;
+    this.revision++;
+    this.emit();
+  }
+
+  private snapshot(): Snapshot {
+    return structuredClone({ project: this.project, shotIndex: this.shotIndex, selected: this.selected });
+  }
+
+  private restore(snapshot: Snapshot): void {
+    this.pending = null;
+    this.project = snapshot.project;
+    this.shotIndex = snapshot.shotIndex;
+    this.selected = snapshot.selected;
+    this.revision++;
+    this.clampIndices();
+    this.emit();
   }
 
   private pushUndo(): void {
-    this.undoStack.push(structuredClone(this.project));
-    if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
+    if (this.pending) {
+      this.undoStack.push(this.pending);
+      this.pending = null;
+    }
+    this.undoStack.push(this.snapshot());
+    while (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
     this.redoStack = [];
   }
 
@@ -125,19 +149,13 @@ export class Store {
   canRedo(): boolean { return this.redoStack.length > 0; }
   undo(): void {
     if (!this.canUndo()) return;
-    this.redoStack.push(structuredClone(this.project));
-    this.project = this.undoStack.pop()!;
-    this.revision++;
-    this.clampIndices();
-    this.emit();
+    this.redoStack.push(this.snapshot());
+    this.restore(this.undoStack.pop()!);
   }
   redo(): void {
     if (!this.canRedo()) return;
-    this.undoStack.push(structuredClone(this.project));
-    this.project = this.redoStack.pop()!;
-    this.revision++;
-    this.clampIndices();
-    this.emit();
+    this.undoStack.push(this.snapshot());
+    this.restore(this.redoStack.pop()!);
   }
 
   private clampIndices(): void {
@@ -147,14 +165,16 @@ export class Store {
   }
 
   setShotIndex(i: number): void {
-    this.shotIndex = Math.max(0, Math.min(i, this.project.shots.length - 1));
+    const index = Math.max(0, Math.min(i, this.project.shots.length - 1));
+    if (index === this.shotIndex) return;
+    this.shotIndex = index;
     this.validateSelection();
-    this.emit();
+    this.emit("navigate");
   }
 
   setSelected(s: Selection): void {
     this.selected = s;
-    this.emit();
+    this.emit("navigate");
   }
 
   private validateSelection(): void {
@@ -174,8 +194,10 @@ export class Store {
    * 磁盘文件被外部修改（AI 协同）后整体替换：保留当前镜头与选中项，
    * 这样 AI 改完用户还能接着调，而不是被打回第一镜。
    */
-  externalReplace(p: Project): void {
-    this.pushUndo();
+  externalReplace(p: Project, newBinding = false): void {
+    // 跨文件撤销不能把上个项目内容自动写入新文件。
+    if (newBinding) this.resetHistory();
+    else this.pushUndo();
     const shotId = this.project.shots[this.shotIndex]?.id;
     this.project = p;
     this.revision++;
@@ -196,6 +218,21 @@ export class Store {
     this.emit();
   }
 
+  deleteActor(id: string): void {
+    this.transact(() => {
+      const shot = this.shot;
+      shot.actors = shot.actors.filter(a => a.id !== id);
+      for (const a of shot.actors) if (a.gaze === id) a.gaze = null;
+      for (const light of shot.lights) if (light.subject === id) light.subject = shot.actors[0]?.id;
+      const subject = shot.camera.subject;
+      if (subject === id) shot.camera.subject = undefined;
+      if (Array.isArray(subject)) {
+        const rest = subject.filter(value => value !== id);
+        shot.camera.subject = rest.length ? rest : undefined;
+      }
+    });
+  }
+
   findSelectedActor(): Actor | undefined {
     const sel = this.selected;
     return sel?.type === "actor" ? this.shot.actors.find((a) => a.id === sel.id) : undefined;
@@ -205,15 +242,26 @@ export class Store {
     return sel?.type === "prop" ? this.shot.props.find((x) => x.id === sel.id) : undefined;
   }
 
+  resetHistory(): void {
+    this.undoStack = [];
+    this.redoStack = [];
+    this.pending = null;
+  }
+
   private scheduleSave(): void {
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => {
-      try {
-        localStorage.setItem(LS_KEY, JSON.stringify(this.project));
-      } catch {
-        /* 存不下就算了（比如隐私模式） */
-      }
-    }, 500);
+    this.saveTimer = setTimeout(() => this.flushLocal(), 500);
+  }
+
+  flushLocal(): void {
+    if (this.saveTimer === undefined) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(this.project));
+    } catch {
+      console.warn("本地缓存写入失败，请下载项目 JSON 备份。");
+    }
   }
 }
 

@@ -1,4 +1,5 @@
 // P2：底部「本镜描述 / 备注」栏，绑定当前镜头。相机行信息在 P3 加到 HUD。
+import { durationMs } from "../state/timeline";
 import type { Store } from "../state/store";
 
 export function initDescBar(store: Store): { update: () => void } {
@@ -13,8 +14,10 @@ export function initDescBar(store: Store): { update: () => void } {
 
   name.addEventListener("change", () => commit((s) => { s.name = name.value; }));
   duration.addEventListener("change", () => {
-    const v = parseFloat(duration.value);
-    if (Number.isFinite(v) && v > 0) commit((s) => { s.duration = Math.round(v * 10) / 10; });
+    const v = duration.valueAsNumber;
+    const seconds = durationMs(Number.isFinite(v) ? v : store.shot.duration) / 1000;
+    duration.value = String(seconds);
+    if (seconds !== store.shot.duration) commit((s) => { s.duration = seconds; });
   });
   desc.addEventListener("change", () => commit((s) => { s.description = desc.value; }));
   notes.addEventListener("change", () => commit((s) => { s.notes = notes.value; }));

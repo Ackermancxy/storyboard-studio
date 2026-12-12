@@ -15,6 +15,7 @@
   "title": "项目名",
   "aspect": "3:2 | 4:3 | 16:9 | 4:5 | 1:1 | 9:16 | 2.39:1",
   "sensor": "FF | APSC | M43",
+  "album": { "coverId": "S01", "intro": "封面引言", "preparation": "拍摄准备", "includeNotes": false },
   "shots": [ /* Shot */ ]
 }
 ```
@@ -24,10 +25,17 @@
 ```json
 {
   "id": "S01", "name": "短标题", "description": "画面/情绪/构图", "notes": "灯光/服装/台词", "duration": 3,
+  "chapter": "章名", "cue": "现场口令", "exposure": "f/2.8 · 1/500s",
   "camera": {}, "actors": [], "props": [], "lights": [],
   "environment": { "sky": "clear-sunset", "ground": "wood" }
 }
 ```
+
+`duration` 以秒计，每镜 0.5–60 秒，省略时按 3 秒处理。预演、CSV 和 SRT 按毫秒累计。审阅页与 SRT 使用 `description`，SRT 在描述为空时取镜头名，再回退到镜号。内部提醒放入 `notes`，写真本只有在 `album.includeNotes` 为布尔值 `true` 时才收录，审阅版始终省略。
+
+### 写真本（可选）
+
+`album.coverId` 填镜头 id，默认用第一镜。项目标题中用空格包围的「 · 」分隔主副标题。`intro` 为引言，省略时摘录第一镜的描述。`preparation` 可列场地、服装和道具。仅在每章第一镜写 `chapter`，后续沿用该章。全组没标章名时，6 镜及以上按顺序分三章。每镜的 `cue` 写给出镜者听的口令，`exposure` 写实拍建议，两项均为可选字符串，留空时不显示。
 
 ### environment（天空 / 地面，可选）
 
@@ -57,6 +65,7 @@
   "shotSize": "MS",              // 景别，见下表
   "focalLength": 50,             // 等效全画幅
   "azimuth": 0,                  // 0 正面 / +90 拍被摄者左侧（画面里脸朝左）/ -90 右侧 / 180 背后
+  "azimuthReference": "subject", // 可选 subject 跟随人物朝向，world 固定世界方位
   "angle": "eye",                // eye 平视 / high 俯拍25° / low 仰拍-15° / overhead 顶拍80° / worm 贴地-45°
   "placement": "center",         // center / left-third / right-third
   "roll": 0                      // 荷兰角
@@ -91,6 +100,8 @@
 ```
 
 `model` 必须是工具 `manifest.json` 里的 character id。开源版内置 `mikoto`（程序化女生）、`man`、`child`、`xbot`；自己的模型通过 `public/assets/manifest.local.json` 覆盖/追加，格式见 `deploy.md`。
+
+可在人物上设置 `expression`，取值为 `smile` 微笑、`laugh` 开怀笑、`surprise` 惊讶、`pensive` 若有所思。只使用 PMX 模型已有的日文面部表情键，缺失的键跳过，省略字段时使用原表情。带同轴「腕+」袖骨的标准 MMD 模型会随姿势调整袖口、手肘和指节。
 
 #### 预设（preset，共 118 个）
 

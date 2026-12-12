@@ -107,7 +107,7 @@ export function solveCamera(
   const D = (size.F * frameH) / (2 * Math.tan(vFov / 2));
 
   const elev = spec.elevation ?? ANGLE_ELEVATION[spec.angle ?? "eye"];
-  const theta = rad(facing + (spec.azimuth ?? 0));
+  const theta = rad((spec.azimuthReference === "world" ? 0 : facing) + (spec.azimuth ?? 0));
   const phi = rad(elev);
   const T = new THREE.Vector3(P.x, P.y + size.C * bodyH, P.z);
   const position = new THREE.Vector3(

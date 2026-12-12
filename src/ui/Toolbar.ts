@@ -8,12 +8,15 @@ import { buildAiPrompt, buildAiRevisePrompt } from "../ai/prompt";
 import { showImportModal, showServerFileList } from "./modals";
 import { normalizeProject } from "../state/normalize";
 import { modelLists } from "../scene/assets";
+import { exportStoryboardSRT } from "../export/subtitles";
+import { editAlbum } from "./AlbumEditor";
 import { fileSyncApi } from "../sync/fileSync";
 
 export interface ToolbarHooks {
   toggleOverlay?: () => void;
   exportPng?: (withOverlay: boolean) => void;
   exportSheet?: () => void;
+  exportHtml?: (kind: "album" | "review") => void;
   exportSheetCSV?: () => void;
   exportLightMap?: () => void;
   switchView?: () => void;
@@ -25,23 +28,78 @@ export function initToolbar(store: Store, hooks: ToolbarHooks): { update: () => 
     $(id).disabled = false;
   }
 
-  $("btn-new").addEventListener("click", () => {
+  const title = document.querySelector<HTMLInputElement>("#proj-title")!;
+  title.onchange = () => {
+    const value = title.value.trim() || store.project.title;
+    title.value = value;
+    if (value !== store.project.title) store.transact((p) => { p.title = value; });
+  };
+  title.onkeydown = (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Escape") title.value = store.project.title;
+    if (e.key === "Enter" || e.key === "Escape") title.blur();
+  };
+  function menu(id: string, button: string, maxWidth?: number): void {
+    const panel = document.getElementById(id)!;
+    const trigger = $(button);
+    if (maxWidth) {
+      const media = matchMedia(`(max-width: ${maxWidth}px)`);
+      const adapt = () => {
+        panel.toggleAttribute("popover", media.matches);
+        trigger.hidden = !media.matches;
+      };
+      media.addEventListener("change", adapt);
+      adapt();
+    }
+    panel.addEventListener("beforetoggle", () => {
+      const anchor = trigger.getBoundingClientRect();
+      panel.style.left = Math.max(4, Math.min(anchor.left, window.innerWidth - 176)) + "px";
+      panel.style.top = anchor.bottom + 6 + "px";
+    });
+    panel.addEventListener("click", (e) => {
+      if ((e.target as Element).closest("button") && panel.hasAttribute("popover")) panel.hidePopover();
+    });
+  }
+  menu("exports", "btn-export");
+  menu("extra-actions", "btn-extra-actions", 1050);
+  menu("view-settings", "btn-view-settings", 590);
+  $("btn-review").onclick = () => hooks.exportHtml?.("review");
+  $("btn-album").onclick = () => hooks.exportHtml?.("album");
+  $("btn-album-settings").onclick = () => editAlbum(store, () => hooks.exportHtml?.("album"));
+  $("btn-clean").onclick = () => hooks.exportPng?.(false);
+  $("btn-srt").onclick = () => exportStoryboardSRT(store.project);
+  const app = document.getElementById("app")!;
+  for (const panel of ["shots", "inspector"]) {
+    const toggle = $("toggle-" + panel);
+    toggle.onclick = () => {
+      const open = app.classList.contains("open-" + panel);
+      app.classList.remove("open-shots", "open-inspector");
+      if (!open) app.classList.add("open-" + panel);
+    };
+  }
+  document.getElementById("view3d")!.addEventListener("pointerdown", () => app.classList.remove("open-shots", "open-inspector"));
+
+  $("btn-new").addEventListener("click", async () => {
     if (!window.confirm("新建项目？当前项目会保留在撤销历史里（Ctrl+Z 可退回）。")) return;
+    const sync = fileSyncApi();
+    if (sync && !(await sync.savePending())) return;
+    sync?.unbind();
     store.replaceProject(newProject());
   });
   $("btn-open").title = "打开并自动绑定：AI 改这个文件时页面即时刷新";
   const openViaBrowser = (): void => {
     openProjectFile()
-      .then((raw) => {
+      .then(async (raw) => {
         const { project, warnings } = normalizeProject(raw, modelLists());
         if (warnings.length > 0 && !window.confirm(`文件有 ${warnings.length} 处已自动修正：\n${warnings.slice(0, 8).join("\n")}\n\n继续打开？`)) {
           return;
         }
-        store.replaceProject(project);
         // 浏览器选的文件拿不到路径，无法绑定；若还绑着别的文件先解开，
         // 否则之后随手一改就会把这边的内容整体写回绑定文件（树下墓前 被覆盖就是这么来的）
         const sync = fileSyncApi();
-        if (sync?.path()) sync.unbind();
+        if (sync && !(await sync.savePending())) return;
+        sync?.unbind();
+        store.replaceProject(project);
       })
       .catch((err: Error) => window.alert(err.message));
   };
@@ -126,9 +184,11 @@ export function initToolbar(store: Store, hooks: ToolbarHooks): { update: () => 
   }
 
   function update(): void {
+    $("btn-album").textContent = store.project.album?.includeNotes ? "写真本 HTML · 含备注" : "写真分镜本 HTML";
     $("btn-undo").disabled = !store.canUndo();
     $("btn-redo").disabled = !store.canRedo();
-    document.getElementById("proj-title")!.textContent = store.project.title;
+    if (document.activeElement !== title) title.value = store.project.title;
+    document.title = store.project.title + " · Storyboard Studio";
     if (document.activeElement !== aspectSel) aspectSel.value = store.project.aspect;
     if (document.activeElement !== sensorSel) sensorSel.value = store.project.sensor;
   }

@@ -1,7 +1,8 @@
 // P5/P7：导入 AI JSON 弹窗、快捷键帮助、用户预设管理。
+import { fileSyncApi } from "../sync/fileSync";
 import { normalizeProject, parseLoose } from "../state/normalize";
 import { getManifest } from "../scene/assets";
-import type { Store } from "../state/store";
+import { nextShotId, type Store } from "../state/store";
 import {
   deleteUserPreset,
   loadUserPresets,
@@ -15,6 +16,7 @@ import type { Pose } from "../types";
 const HELP_HTML = `
   <h3>快捷键</h3>
   <div class="warnings" style="color:var(--text);white-space:normal">
+<b>空格</b> 播放 / 暂停　<b>← / →</b> 上一镜 / 下一镜　<b>Esc</b> 暂停或关闭弹窗<br>
 <b>Tab</b>（或工具栏「切换视角」）机位 ⇄ 导演视图，飞行中切换不中断　<b>T</b> 俯视视图<br>
 <b>Home</b> 取景重置（把机位和主体一起框回画面）<br>
 <b>W / E</b> 移动 / 旋转选中对象　<b>Delete</b> 删除选中<br>
@@ -24,7 +26,7 @@ const HELP_HTML = `
 　　<b>Space / C</b> 升降　<b>滚轮</b> 调速　<b>Esc / 再按同键 / Tab</b> 退出<br>
 <b>1–9</b> 跳到第 N 个镜头　<b>Ctrl+D</b> 复制选中对象<br>
 <b>Ctrl+Z</b> 撤销　<b>Ctrl+Shift+Z / Ctrl+Y</b> 重做<br>
-<b>Shift+点「导出PNG」</b> 不带三分线/HUD　<b>Shift+点「复制AI提示词」</b> 复制当前项目让 AI 继续改<br>
+<b>Shift+点「当前镜头 PNG」</b> 不带三分线/HUD　<b>Shift+点「复制提示词」</b> 复制当前项目让 AI 继续改<br>
 鼠标拖动 = 旋转视角（导演视图），滚轮缩放<br>
 导演视图点选对象后用轴拖动：人物/道具在 XZ 平面，<b>灯</b>可三轴拖动（自动换算方位/仰角/距离）
   </div>
@@ -47,7 +49,7 @@ export function initKbdBar(): void {
   if (!vp || document.getElementById("kbd-bar")) return;
   const items: [string, string][] = [
     ["Tab", "视图"],
-    ["T", "灯位"],
+    ["空格", "预演"],
     ["W/E", "移动/旋转"],
     ["F/V/X", "飞行"],
     ["1–9", "镜头"],
@@ -107,7 +109,10 @@ export function showPresetManager(): void {
     for (const p of presets) {
       const row = document.createElement("div");
       row.className = "preset-row";
-      row.innerHTML = `<span style="flex:1">${p.name} <span style="color:var(--dim)">${p.id}</span></span>`;
+      const label = document.createElement("span");
+      label.style.flex = "1";
+      label.textContent = `${p.name} (${p.id})`;
+      row.appendChild(label);
       const btn = (text: string, fn: () => void): void => {
         const b = document.createElement("button");
         b.textContent = text;
@@ -151,7 +156,7 @@ export function showImportModal(store: Store): void {
         <button data-act="cancel">取消</button>
         <button data-act="parse">检查</button>
         <button data-act="append" disabled>追加镜头</button>
-        <button data-act="replace" class="accent" disabled>替换整个项目</button>
+        <button data-act="replace" class="accent" disabled>替换项目并解绑</button>
       </div>
     </div>`;
   document.body.appendChild(backdrop);
@@ -169,6 +174,13 @@ export function showImportModal(store: Store): void {
   backdrop.addEventListener("pointerdown", (e) => {
     if (e.target === backdrop) close();
   });
+
+  ta.addEventListener("input", () => {
+    parsed = null;
+    warnBox.hidden = true;
+    for (const b of ["append", "replace"]) act(b).disabled = true;
+  });
+  ta.focus();
 
   act("parse").addEventListener("click", () => {
     try {
@@ -188,8 +200,13 @@ export function showImportModal(store: Store): void {
     for (const b of ["append", "replace"]) act(b).disabled = false;
   });
 
-  act("replace").addEventListener("click", () => {
+  act("replace").addEventListener("click", async () => {
     if (!parsed) return;
+    const sync = fileSyncApi();
+    const checked = parsed;
+    if (sync && !(await sync.savePending())) return;
+    if (!backdrop.isConnected || parsed !== checked) return;
+    sync?.unbind();
     store.replaceProject(parsed.project);
     close();
   });
@@ -197,7 +214,11 @@ export function showImportModal(store: Store): void {
     if (!parsed) return;
     const shots = parsed.project.shots;
     store.transact((p) => {
-      p.shots.push(...shots);
+      for (const shot of shots) {
+        const copy = structuredClone(shot);
+        if (p.shots.some((existing) => existing.id === copy.id)) copy.id = nextShotId(p.shots);
+        p.shots.push(copy);
+      }
     });
     store.setShotIndex(store.project.shots.length - 1);
     close();

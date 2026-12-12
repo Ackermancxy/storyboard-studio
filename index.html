@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>分镜生成器</title>
+    <title>Storyboard Studio · 分镜生成器</title>
     <script>
       /* 启动期错误直接画在页面上，避免「点了没反应」式静默失败 */
       window.__sbShowError = function (msg) {
@@ -28,40 +28,50 @@
   <body>
     <div id="app">
       <header id="toolbar">
-        <button id="btn-new" disabled title="P5">新建</button>
-        <button id="btn-open" disabled title="P5">打开</button>
-        <button id="btn-save" disabled title="P5">保存</button>
-        <div class="sep"></div>
-        <button id="btn-import" class="accent" disabled title="P5">导入AI JSON</button>
-        <button id="btn-prompt" class="accent" disabled title="P5">复制AI提示词</button>
-        <div class="sep"></div>
-        <button id="btn-undo" disabled title="Ctrl+Z（P2）">撤销</button>
-        <button id="btn-redo" disabled title="Ctrl+Shift+Z（P2）">重做</button>
-        <div class="sep"></div>
-        <button id="btn-png" disabled title="P5">导出PNG</button>
-        <button id="btn-sheet" disabled title="逐行图片表格：效果图 / 灯位图 / 机位 / 描述">分镜表 PNG</button>
-        <button id="btn-sheet-csv" disabled title="一行一镜的 CSV，可用 Excel / WPS 编辑">分镜表 CSV</button>
-        <button id="btn-lightmap" disabled title="P5">灯位图</button>
-        <div class="sep"></div>
-        <button id="btn-view" disabled title="Tab：机位视图 ⇄ 导演视图（飞行中切换会接着飞）">切换视角</button>
-        <div class="sep"></div>
-        <label>画幅
-          <select id="aspect">
-            <option>3:2</option><option>4:3</option><option selected>16:9</option>
-            <option>4:5</option><option>1:1</option><option>9:16</option><option>2.39:1</option>
-          </select>
-        </label>
-        <label>机身
-          <select id="sensor" title="只影响 HUD 显示的等效换算"></select>
-        </label>
-        <button id="btn-overlay" title="三分线 / HUD 开关">辅助线</button>
-        <label><input type="checkbox" id="shadows" disabled title="P4" /> 阴影</label>
-        <div class="spacer"></div>
-        <span id="proj-title">未命名项目</span>
-        <button id="btn-bind" title="绑定 .storyboard.json：改动实时写回，AI 改文件时自动刷新">绑定文件</button>
-        <span id="sync-status" class="sync-status">未绑定文件</span>
+        <input id="proj-title" aria-label="项目名称" title="点击重命名项目" placeholder="未命名项目" />
+        <button id="btn-new" disabled title="新建项目">新建</button>
+        <button id="btn-open" disabled>打开</button>
+        <button id="btn-save" disabled title="下载项目 JSON">保存</button>
+        <button id="btn-export" popovertarget="exports">导出 ▾</button>
+        <div id="exports" popover>
+          <button id="btn-png" disabled title="Shift 点击可隐藏辅助线">当前镜头 PNG</button>
+          <button id="btn-clean" title="隐藏辅助线与机位信息">纯画面 PNG</button>
+          <button id="btn-sheet" disabled>分镜表 PNG</button>
+          <button id="btn-sheet-csv" disabled>分镜表 CSV</button>
+          <button id="btn-album" title="下载可离线翻页的单文件写真本">写真分镜本 HTML</button>
+          <button id="btn-album-settings" aria-haspopup="dialog">编排写真本…</button>
+          <button id="btn-review" title="单文件，可离线查看和打印，不含拍摄备注">离线审阅 HTML</button>
+          <button id="btn-srt" title="逐镜使用画面描述，留空时使用镜头名">分镜字幕 SRT</button>
+          <button id="btn-lightmap" disabled>灯位图 PNG</button>
+        </div>
+        <button id="btn-extra-actions" popovertarget="extra-actions" hidden>更多 ▾</button>
+        <div id="extra-actions" class="responsive-group">
+          <div class="sep"></div>
+          <button id="btn-import" class="accent" disabled title="检查、追加或替换分镜">导入 AI JSON</button>
+          <button id="btn-prompt" disabled title="Shift 点击可复制当前项目给 AI 修改">复制提示词</button>
+          <div class="sep"></div>
+          <button id="btn-undo" disabled title="Ctrl+Z">撤销</button>
+          <button id="btn-redo" disabled title="Ctrl+Shift+Z">重做</button>
+          <div class="spacer"></div>
+          <button id="btn-bind" title="绑定 .storyboard.json">绑定文件</button>
+          <span id="sync-status" class="sync-status" role="status">未绑定文件</span>
+        </div>
       </header>
 
+      <div id="view-tools">
+        <button id="toggle-shots" aria-controls="shot-list">镜头</button>
+        <button id="btn-view" disabled title="Tab 切换机位与导演视图">切换视角</button>
+        <label>画幅 <select id="aspect"></select></label>
+        <button id="btn-view-settings" popovertarget="view-settings" hidden>设置 ▾</button>
+        <div id="view-settings" class="responsive-group">
+          <label>机身 <select id="sensor" title="只影响 HUD 显示的等效换算"></select></label>
+          <button id="btn-overlay" title="三分线 / HUD 开关" aria-pressed="true">辅助线</button>
+          <label><input type="checkbox" id="shadows" /> 阴影</label>
+        </div>
+        <button id="toggle-inspector" aria-controls="inspector">属性</button>
+      </div>
+
+      <div id="export-status" role="status" hidden></div>
       <div id="sync-banner" hidden>
         <span id="sync-banner-text">文件被外部修改</span>
         <button id="sync-keep" class="sync-primary">保留我的版本</button>
@@ -69,7 +79,9 @@
       </div>
 
       <aside id="shot-list">
-        <div class="panel-title">镜头</div>
+        <div class="panel-title">镜头 <span id="shot-count"></span></div>
+        <input type="search" id="shot-search" aria-label="搜索镜头" placeholder="搜索镜号、人物、描述…" />
+        <div id="shot-empty" hidden>没有匹配的镜头 <button id="clear-search">清空搜索</button></div>
         <div id="shot-items"></div>
       </aside>
 
@@ -79,14 +91,31 @@
 
       <aside id="inspector">
         <div class="panel-title">属性</div>
-        <div class="placeholder">属性面板 · P2 实现</div>
+        <div class="placeholder">正在加载场景…</div>
       </aside>
+
+      <section id="timeline" aria-label="分镜预演">
+        <button id="prev-shot" title="上一镜（←）" aria-label="上一镜">|◀</button>
+        <button id="play" title="播放或暂停（空格）" aria-label="播放">▶</button>
+        <button id="next-shot" title="下一镜（→）" aria-label="下一镜">▶|</button>
+        <span id="time-now"></span>
+        <div class="track">
+          <div id="segments" aria-hidden="true"></div>
+          <input id="seek" type="range" min="0" value="0" step="1" aria-label="预演进度" />
+        </div>
+        <span id="time-end"></span>
+        <select id="speed" aria-label="播放速度">
+          <option value="0.5">0.5×</option><option value="1" selected>1×</option>
+          <option value="1.5">1.5×</option><option value="2">2×</option>
+        </select>
+        <button id="loop" aria-pressed="false" title="循环播放">循环</button>
+      </section>
 
       <footer id="desc-bar">
         <div class="desc-left">
           <div class="desc-row">
             <input id="shot-name" placeholder="镜头名" />
-            <label>时长 <input id="shot-duration" type="number" min="0.5" step="0.5" style="width:52px" /> s</label>
+            <label>时长 <input id="shot-duration" type="number" min="0.5" max="60" step="0.1" title="每镜 0.5 到 60 秒" /> s</label>
           </div>
           <textarea id="shot-desc" placeholder="本镜描述：画面内容、情绪、前景/背景、构图意图"></textarea>
         </div>

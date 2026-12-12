@@ -65,7 +65,7 @@ export function solveCamera(spec, actors, aspect) {
   const vFov = (focalToVFovDeg(focal, aspect) * Math.PI) / 180;
   const D = (size.F * frameH) / (2 * Math.tan(vFov / 2));
   const elev = spec.elevation ?? ANGLE_ELEVATION[spec.angle ?? "eye"];
-  const theta = ((facing + (spec.azimuth ?? 0)) * Math.PI) / 180;
+  const theta = (((spec.azimuthReference === "world" ? 0 : facing) + (spec.azimuth ?? 0)) * Math.PI) / 180;
   const phi = (elev * Math.PI) / 180;
   const target = [cx, (frames[0]?.minY ?? 0) + size.C * bodyH, cz];
   const position = [

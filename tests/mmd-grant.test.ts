@@ -5,6 +5,9 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { collectMmdGrants } from "../src/scene/assets";
 import { MMD_BONES } from "../src/scene/gltfRig";
+import { bindMmdArms } from "../src/scene/mmdArms";
+import { bindMmdExpression } from "../src/scene/mmdExpression";
+import { normalizeProject } from "../src/state/normalize";
 import { applyPose, computeRestFrames, restFrameOf, resolvePose, type Rig } from "../src/scene/rig";
 import { presetMap } from "../src/data/poses";
 import type { JointName } from "../src/types";
@@ -187,5 +190,100 @@ describe("collectMmdGrants（读 PMX 付与表 + 捩り骨约定）", () => {
     model.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()));
 
     expect(collectMmdGrants(model, MMD_BONES)).toEqual([]);
+  });
+});
+
+describe("PMX 手臂与表情", () => {
+  function setup() {
+    const { rig, sleeve, arm } = rigWith(true);
+    const elbow = rig.joints.get("lowerArm_L")!;
+    const wrist = rig.joints.get("hand_L")!.obj;
+    elbow.obj.position.set(0.15, -0.09, 0);
+    wrist.position.set(0.2, -0.11, 0.01);
+    rig.joints.get("upperArm_L")!.restDir = elbow.obj.position.clone().normalize();
+    elbow.restDir = wrist.position.clone().normalize();
+    const finger = new THREE.Bone();
+    finger.name = "左人指１";
+    wrist.add(finger);
+    return { rig, arm, sleeve, elbow: elbow.obj, wrist, finger };
+  }
+
+  it("分摊屈肘的扭转，保留肘、腕和手掌朝向，衣袖仍指向肘部", () => {
+    const { rig, arm, sleeve, elbow, wrist } = setup();
+    const pose = resolvePose({ joints: {
+      upperArm_L: { pitch: 42, yaw: 30, twist: 65 },
+      lowerArm_L: { bend: 135, side: 65 },
+    } }, {});
+    const pos = (obj: THREE.Object3D) => obj.getWorldPosition(new THREE.Vector3());
+    applyPose(rig, pose);
+    const a = pos(elbow), b = pos(wrist), q = worldQ(wrist);
+    const angle = elbow.quaternion.angleTo(new THREE.Quaternion());
+    rig.finishArms = bindMmdArms(rig);
+    expect(rig.finishArms).toBeDefined();
+    applyPose(rig, pose);
+    expect(pos(elbow).distanceTo(a)).toBeLessThan(1e-6);
+    expect(pos(wrist).distanceTo(b)).toBeLessThan(1e-6);
+    expect(worldQ(wrist).angleTo(q)).toBeLessThan(1e-6);
+    expect(elbow.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(angle);
+    const axis = elbow.position.clone().normalize();
+    expect(axis.clone().applyQuaternion(arm.quaternion).distanceTo(axis.applyQuaternion(sleeve.quaternion))).toBeLessThan(1e-6);
+    const before = sleeve.quaternion.clone();
+    const upper = arm.quaternion.clone();
+    pose.upperArm_L.twist = -25;
+    applyPose(rig, pose);
+    expect(upper.angleTo(arm.quaternion)).toBeCloseTo(Math.PI / 2);
+    expect(before.angleTo(sleeve.quaternion)).toBeLessThan(1e-6);
+  });
+
+  it("指向时食指伸直，连续切换后肩膀与指节没有累计漂移", () => {
+    const { rig, finger } = setup();
+    const shoulder = rig.root.getObjectByName("左肩P")!;
+    rig.finishArms = bindMmdArms(rig);
+    const rest = resolvePose({}, {});
+    applyPose(rig, rest);
+    const relaxed = finger.quaternion.clone();
+    expect(relaxed.w).toBeLessThan(1);
+    for (let i = 0; i < 5; i++) {
+      applyPose(rig, RAISE, "point");
+      expect(finger.quaternion.w).toBeCloseTo(1);
+      expect(shoulder.quaternion.w).toBeLessThan(1);
+      applyPose(rig, rest);
+      expect(shoulder.quaternion.w).toBeCloseTo(1);
+      expect(finger.quaternion.angleTo(relaxed)).toBeLessThan(1e-6);
+    }
+  });
+
+  it("不改动非同轴袖骨或指定了半权重的付与骨", () => {
+    const { rig, sleeve } = setup();
+    rig.grants![0].ratio = 0.5;
+    expect(bindMmdArms(rig)).toBeUndefined();
+    rig.grants![0].ratio = 1;
+    sleeve.position.y += 0.02;
+    expect(bindMmdArms(rig)).toBeUndefined();
+  });
+
+  it("表情切换只修改面部键，回到原表情时恢复初值", () => {
+    const mesh = new THREE.Mesh();
+    mesh.morphTargetDictionary = { "笑い": 0, "あ": 1, "髪": 2 };
+    mesh.morphTargetInfluences = [0, 0.05, 0.44];
+    const set = bindMmdExpression(mesh)!;
+    set("laugh");
+    expect(mesh.morphTargetInfluences[0]).toBeGreaterThan(0.5);
+    set("pensive");
+    expect(mesh.morphTargetInfluences).toEqual([0, 0.05, 0.44]);
+    set("smile");
+    set();
+    expect(mesh.morphTargetInfluences).toEqual([0, 0.05, 0.44]);
+  });
+
+  it("读回表情和显式归零的关节，忽略未知表情", () => {
+    const { project } = normalizeProject({ shots: [{ actors: [
+      { id: "A", expression: "smile", pose: { preset: "stand", joints: { lowerArm_R: { bend: 0 } } } },
+      { id: "B", expression: "other" },
+    ] }] }, { characters: ["mikoto"], props: [] });
+    const [a, b] = project.shots[0].actors;
+    expect(a.expression).toBe("smile");
+    expect(b.expression).toBeUndefined();
+    expect(resolvePose(a.pose, presetMap).lowerArm_R.bend).toBe(0);
   });
 });

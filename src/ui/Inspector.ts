@@ -1,4 +1,5 @@
 // P2：属性面板外壳 + 本镜对象列表；按选中对象切换子面板。
+import { renderLightMapCanvas } from "../export/lightmap";
 import GUI from "lil-gui";
 import type { Store } from "../state/store";
 import { nextId } from "../state/store";
@@ -23,6 +24,14 @@ export function initInspector(ctx: PanelCtx): { update: () => void } {
   const { store } = ctx;
   const rootEl = document.getElementById("inspector")!;
   rootEl.innerHTML = "";
+
+  const filter = document.createElement("input");
+  filter.id = "obj-search";
+  filter.type = "search";
+  filter.placeholder = "查找对象、编号、机位或环境…";
+  filter.setAttribute("aria-label", "搜索当前镜头中的对象");
+  filter.oninput = renderList;
+  rootEl.appendChild(filter);
 
   const listEl = document.createElement("div");
   listEl.id = "obj-list";
@@ -96,31 +105,45 @@ export function initInspector(ctx: PanelCtx): { update: () => void } {
         store.selected = { type: "light", id };
       });
     });
-    listEl.appendChild(bar);
+    rootEl.insertBefore(bar, panelEl);
   }
 
   function renderList(): void {
     listEl.innerHTML = "";
     const shot = store.shot;
+    filter.hidden = shot.actors.length + shot.props.length + shot.lights.length < 7;
+    const query = filter.hidden ? "" : filter.value.trim().toLowerCase();
     const row = (label: string, type: "actor" | "prop" | "light" | "camera" | "environment", id: string, extra = ""): void => {
-      const el = document.createElement("div");
+      const kind = extra || kindName(type);
+      if (query && !`${label} ${id} ${kind} ${type} ${type === "camera" ? "机位" : ""}`.toLowerCase().includes(query)) return;
+      const el = document.createElement("button");
       const active = store.selected?.type === type && (type === "camera" || store.selected.id === id);
       el.className = "obj-row" + (active ? " active" : "");
-      el.innerHTML = `<span class="obj-kind k-${type}">${extra || kindName(type)}</span><span>${label}</span>`;
+      const badge = document.createElement("span");
+      badge.className = "obj-kind k-" + type;
+      badge.textContent = kind;
+      const name = document.createElement("span");
+      name.textContent = type === "prop" ? `${label} · ${id}` : label;
+      el.append(badge, name);
       el.addEventListener("click", () => {
-        store.setSelected(type === "camera" ? { type: "camera", id: "camera" } : { type, id });
+        store.setSelected(active ? null : { type, id });
       });
       listEl.appendChild(el);
     };
     shot.actors.forEach((a) => row(a.label ? `${a.label}（${a.id}）` : a.id, "actor", a.id));
-    shot.props.forEach((pr) => row(propDef(pr.model)?.name ?? pr.model, "prop", pr.id));
-    shot.lights.forEach((l) => row(l.id, "light", l.id));
-    row("相机", "camera", "camera");
+    shot.props.forEach((pr) => row(pr.label || (propDef(pr.model)?.name ?? pr.model), "prop", pr.id));
+    shot.lights.forEach((l) => row(`${l.id} · ${l.role}`, "light", l.id));
+    row(`${shot.camera.mode === "manual" ? "手动" : "自动"} · ${shot.camera.focalLength}mm`, "camera", "camera");
     const sky = shot.environment?.sky ?? "studio";
     const ground = shot.environment?.ground ?? "studio";
     const envLabel = sky === "studio" && ground === "studio" ? "工作室" : `${skyName(sky)} / ${groundName(ground)}`;
     row(envLabel, "environment", "env", "环境");
-    addRow();
+    if (!listEl.childElementCount) {
+      const empty = document.createElement("div");
+      empty.className = "panel-title";
+      empty.textContent = "本镜没有匹配的对象";
+      listEl.appendChild(empty);
+    }
   }
 
   function rebuildPanel(): void {
@@ -129,7 +152,20 @@ export function initInspector(ctx: PanelCtx): { update: () => void } {
       gui = null;
     }
     const sel = store.selected;
-    if (!sel) return;
+    panelEl.replaceChildren();
+    if (!sel) {
+      const overview = document.createElement("div");
+      overview.className = "overview";
+      const heading = document.createElement("strong");
+      heading.textContent = store.shot.id + " · 灯位俯视图";
+      const map = renderLightMapCanvas(store.project.title, store.shot, false, 360, true, ctx.sm.cameraState, true);
+      map.setAttribute("aria-label", "人物、机位和灯光的相对位置");
+      const hint = document.createElement("span");
+      hint.textContent = "选择上方对象编辑参数，再点一次回到灯位图。";
+      overview.append(heading, map, hint);
+      panelEl.appendChild(overview);
+      return;
+    }
     gui = new GUI({ container: panelEl, autoPlace: false, width: 272, title: kindName(sel.type) });
     if (sel.type === "actor") {
       const actor = store.findSelectedActor();
@@ -162,7 +198,7 @@ export function initInspector(ctx: PanelCtx): { update: () => void } {
     }
   }
 
-  renderList();
+  addRow();
   return { update };
 }
 

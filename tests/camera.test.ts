@@ -28,6 +28,14 @@ describe("focalToVFovDeg", () => {
 });
 
 describe("solveCamera", () => {
+  it("世界方位模式下，人物转身不会带动机位", () => {
+    const spec = auto({ azimuth: 30, azimuthReference: "world" });
+    const before = solveCamera(spec, [A], 1.5);
+    const after = solveCamera(spec, [{ ...A, facing: 90 }], 1.5);
+    expect(after.position.distanceTo(before.position)).toBeCloseTo(0);
+    const relative = solveCamera(auto({ azimuth: 30 }), [{ ...A, facing: 90 }], 1.5);
+    expect(relative.position.distanceTo(before.position)).toBeGreaterThan(1);
+  });
   it("FS + 50mm + 1.7m：距离符合 D = F·H / (2·tan(vFov/2))", () => {
     const aspect = 1.5;
     const s = solveCamera(auto({ shotSize: "FS", focalLength: 50 }), [A], aspect);

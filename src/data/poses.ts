@@ -31,20 +31,22 @@ export interface PresetDef {
 
 export const POSE_PRESETS: PresetDef[] = [
   { id: "stand", name: "站立", pose: { joints: {
-    upperArm_L: { pitch: 6, yaw: 90 }, upperArm_R: { pitch: 6, yaw: 90 },
+    upperArm_L: { pitch: 9, yaw: 101 }, lowerArm_L: { bend: 10, side: 2 },
+    upperArm_R: { pitch: 9, yaw: 101 }, lowerArm_R: { bend: 10, side: -2 },
   } } },
   { id: "stand_relaxed", name: "三七步", pose: { joints: {
     hips: { side: 4 }, chest: { side: -3 },
     upperLeg_L: { pitch: 8, yaw: 20 }, lowerLeg_L: { bend: 8 },
-    upperArm_L: { pitch: 6, yaw: 90 }, upperArm_R: { pitch: 6, yaw: 90 },
+    upperArm_L: { pitch: 8, yaw: 111 }, lowerArm_L: { bend: 16, side: 3 },
+    upperArm_R: { pitch: 11, yaw: 86 }, lowerArm_R: { bend: 9, side: -3 },
   } } },
   { id: "hands_on_hips", name: "叉腰", pose: { joints: {
     upperArm_L: { pitch: 61.25, yaw: 112.5, twist: 75 }, upperArm_R: { pitch: 61.25, yaw: 112.5, twist: 75 },
     lowerArm_L: { bend: 96.25, side: 66.25 }, lowerArm_R: { bend: 96.25, side: -66.25 },
   } } },
   { id: "arms_crossed", name: "抱臂", pose: { joints: {
-    upperArm_L: { pitch: 25, yaw: -15, twist: 70 }, upperArm_R: { pitch: 25, yaw: -15, twist: 70 },
-    lowerArm_L: { bend: 115 }, lowerArm_R: { bend: 115 },
+    upperArm_L: { pitch: 44, yaw: 36, twist: 76 }, lowerArm_L: { bend: 127, side: 59 }, hand_L: { bend: -34, side: 30 },
+    upperArm_R: { pitch: 49, yaw: 29, twist: 63 }, lowerArm_R: { bend: 98, side: -70 }, hand_R: { bend: 7, side: -30 },
   } } },
   { id: "walk", name: "走路", pose: { joints: {
     upperLeg_L: { pitch: 25 }, lowerLeg_L: { bend: 10 },
@@ -281,10 +283,10 @@ export const POSE_PRESETS: PresetDef[] = [
     head: { tilt: 5 },
   } } },
   { id: "wave_high", name: "大力挥手", pose: { joints: {
-    upperArm_R: { pitch: 105.63, yaw: 125, twist: -90 }, lowerArm_R: { bend: 81.25, side: -65 }, hand_R: { side: 25 },
-    upperArm_L: { pitch: 6, yaw: 90 },
     hips: { side: 4 }, chest: { side: -4 }, head: { tilt: -5 },
     foot_L: { point: 18 },
+    upperArm_L: { pitch: 11, yaw: 110, twist: 8 }, lowerArm_L: { bend: 15, side: 3 },
+    upperArm_R: { pitch: 107, yaw: 85, twist: -46 }, lowerArm_R: { bend: 116, side: -38 }, hand_R: { bend: -54, side: 19 },
   } } },
   { id: "salute", name: "敬礼", pose: { joints: {
     upperArm_R: { pitch: 104, yaw: 36, twist: -17 }, lowerArm_R: { bend: 141, side: -66 }, hand_R: { bend: 54 },
@@ -384,9 +386,9 @@ export const POSE_PRESETS: PresetDef[] = [
     upperArm_R: { pitch: 55, yaw: 60 }, lowerArm_R: { bend: 130, side: -60 }, head: { tilt: 5, nod: 4 }
   } } },
   { id: "surprise", name: "惊讶捂嘴", pose: { joints: {
-    upperArm_L: { pitch: 83.75, yaw: 13.75, twist: 20.63 }, lowerArm_L: { bend: 145, side: 68.75 },
-    hand_L: { bend: 30 }, upperArm_R: { pitch: 85, yaw: 12.5, twist: 24.38 },
-    lowerArm_R: { bend: 148.75, side: -66.25 }, hand_R: { bend: 30 }, head: { nod: -8 }, neck: { nod: -4 }
+    head: { nod: -8 }, neck: { nod: -4 },
+    upperArm_L: { pitch: 31, yaw: 61, twist: 59 }, lowerArm_L: { bend: 148, side: 70 }, hand_L: { bend: 11, side: 30 },
+    upperArm_R: { pitch: 37, yaw: 52, twist: 59 }, lowerArm_R: { bend: 149, side: -70 }, hand_R: { bend: 10, side: -30 },
   } } },
   { id: "look_over_shoulder", name: "侧身回眸", pose: { joints: {
     hips: { twist: -8 }, chest: { twist: 35 }, neck: { turn: 30 }, head: { turn: 45, tilt: -4 },
@@ -398,12 +400,14 @@ export const POSE_PRESETS: PresetDef[] = [
   } } },
   { id: "lean_forward_hands_back", name: "前倾背手", pose: { joints: {
     spine: { bend: 25 }, chest: { bend: 8 }, neck: { nod: -10 },
-    upperArm_L: { pitch: 14, yaw: 171, twist: 62 }, upperArm_R: { pitch: 14, yaw: 171, twist: 62 },
-    hand_L: { bend: -20 }, hand_R: { bend: -20 }
+    upperArm_L: { pitch: 18, yaw: 108, twist: -90 }, lowerArm_L: { bend: 114, side: -70 }, hand_L: { bend: 60, side: -30 },
+    upperArm_R: { pitch: 28, yaw: 157, twist: -9 }, lowerArm_R: { bend: 1, side: -35 }, hand_R: { bend: -16, side: -30 },
   } } },
   { id: "tiptoe_look", name: "踮脚张望", pose: { joints: {
-    foot_L: { point: 42 }, foot_R: { point: 42 }, upperArm_R: { pitch: 130, yaw: -35 },
-    lowerArm_R: { bend: 115 }, hand_R: { bend: 10 }, upperArm_L: { pitch: 8, yaw: 88 }, head: { nod: -4 }
+    foot_L: { point: 42 }, foot_R: { point: 42 },
+    head: { nod: -4 },
+    upperArm_L: { pitch: 9, yaw: 94 }, lowerArm_L: { bend: 10, side: 2 },
+    upperArm_R: { pitch: 103, yaw: 51 }, lowerArm_R: { bend: 136, side: -52 }, hand_R: { bend: 1, side: -30 },
   } } },
   { id: "walk_stride", name: "大步走", pose: { joints: {
     upperLeg_L: { pitch: 38, yaw: 4 }, lowerLeg_L: { bend: 18 }, upperLeg_R: { pitch: 8, yaw: 180 },
@@ -528,14 +532,15 @@ export const POSE_PRESETS: PresetDef[] = [
   { id: "sit_chair_leaning", name: "斜靠椅背", audit: { kind: "seat", top: 0.45 }, pose: { joints: {
     hips: { bend: -6 }, spine: { bend: -10 }, chest: { bend: -4 }, head: { nod: -2 },
     upperLeg_L: { pitch: 85, yaw: 8 }, upperLeg_R: { pitch: 85, yaw: 8 }, lowerLeg_L: { bend: 80 },
-    lowerLeg_R: { bend: 80 }, upperArm_L: { pitch: 20, yaw: 30 }, upperArm_R: { pitch: 20, yaw: 30 },
-    lowerArm_L: { bend: 45 }, lowerArm_R: { bend: 45 }
+    lowerLeg_R: { bend: 80 },
+    upperArm_L: { pitch: 9, yaw: 56, twist: 90 }, lowerArm_L: { side: -42 }, hand_L: { bend: 25, side: -15 },
+    upperArm_R: { pitch: 9, yaw: 56, twist: 90 }, lowerArm_R: { side: 42 }, hand_R: { bend: 25, side: 15 },
   } } },
   { id: "sit_chair_hands_knees", name: "坐椅扶膝", audit: { kind: "seat", top: 0.45 }, pose: { joints: {
     spine: { bend: 18 }, neck: { nod: -6 }, upperLeg_L: { pitch: 88, yaw: 8 },
     upperLeg_R: { pitch: 88, yaw: 8 }, lowerLeg_L: { bend: 88 }, lowerLeg_R: { bend: 88 },
-    upperArm_L: { pitch: 55, yaw: 18 }, upperArm_R: { pitch: 55, yaw: 18 }, lowerArm_L: { bend: 55 },
-    lowerArm_R: { bend: 55 }
+    upperArm_L: { pitch: 12, yaw: 39, twist: 90 }, lowerArm_L: { side: -58 }, hand_L: { bend: 23, side: -24 },
+    upperArm_R: { pitch: 16, yaw: 20, twist: 88 }, lowerArm_R: { bend: 6, side: 55 }, hand_R: { bend: 11, side: 21 },
   } } },
   { id: "sit_steps", name: "坐台阶", audit: { kind: "seat", top: 0.52 }, pose: { joints: {
     spine: { bend: 12 }, upperLeg_L: { pitch: 82, yaw: 10 }, upperLeg_R: { pitch: 82, yaw: 10 },

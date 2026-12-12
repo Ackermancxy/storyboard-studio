@@ -3,18 +3,23 @@ import type { Project, Shot } from "../types";
 import { ANGLE_ZH, SHOT_TABLE } from "../scene/camera";
 import { groundName, skyName } from "../scene/environment";
 import { propDef } from "../scene/assets";
+import { buildTimeline, timecode } from "../state/timeline";
 import { downloadText } from "./files";
 
 const HEADER = [
   "镜号", "镜头名称", "时长(s)", "画幅", "机身",
   "景别", "焦段(mm)", "机位角(°)", "视角", "主体位置",
   "人物", "姿势", "道具", "天空", "地面", "灯光",
-  "画面描述", "备注",
+  "画面描述", "备注", "入点", "出点",
 ];
 
 export function buildStoryboardCSV(project: Project): string {
   const sensorZh = { FF: "全画幅", APSC: "APS-C", M43: "M43" }[project.sensor];
-  const rows = project.shots.map((shot) => shotRow(project, shot, sensorZh));
+  const { spans } = buildTimeline(project.shots);
+  const rows = project.shots.map((shot, i) => [
+    ...shotRow(project, shot, sensorZh),
+    timecode(spans[i].start, "csv"), timecode(spans[i].end, "csv"),
+  ]);
   return "﻿" + [HEADER, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 

@@ -40,7 +40,7 @@ export class Viewport {
   private flyTargetName: FlyTarget | null = null;
   private flyPos = new THREE.Vector3();
   private gizmoMode: "translate" | "rotate" = "translate";
-  private helpersHidden = false;
+  private helpersHidden = 0;
 
   constructor(
     private scene: THREE.Scene,
@@ -233,7 +233,8 @@ export class Viewport {
   private layoutOverlay(x: number, y: number, w: number, h: number): void {
     const show = this.mode === "shot" && this.overlayVisible && w > 0;
     this.thirds.style.display = show ? "block" : "none";
-    this.hud.style.display = this.mode === "shot" ? "block" : "none";
+    this.hud.style.display = show ? "block" : "none";
+    document.getElementById("btn-overlay")?.setAttribute("aria-pressed", String(show));
     if (show) {
       this.thirds.style.left = `${x}px`;
       this.thirds.style.top = `${y}px`;
@@ -266,9 +267,7 @@ export class Viewport {
     this.mode = mode;
     this.tcontrols.detach();
     this.overlay.style.display = "block";
-    if (mode === "shot") {
-      this.overlayVisible = true;
-    }
+    this.setSelection(this.store.selected);
     if (mode === "director") this.ensureDirectorView();
     this.requestRender();
   }
@@ -429,9 +428,9 @@ export class Viewport {
   /** 离屏捕获（缩略图/导出）期间隐藏 gizmo：它们和正式画面共用同一个 scene，
    *  不隐藏会把相机模型、灯位线、变换轴一起拍进图里（表现为缩略图整块绿）。 */
   setHelpersVisible(visible: boolean): void {
-    this.helpersHidden = !visible;
+    this.helpersHidden = Math.max(0, this.helpersHidden + (visible ? -1 : 1));
     // 必须同步生效：缩略图/导出是当场同步渲染的，等不到下一次 rAF
-    const show = visible && this.mode !== "shot";
+    const show = !this.helpersHidden && this.mode !== "shot";
     this.camGizmo.visible = show;
     this.camHelper.visible = show;
     this.tcontrols.getHelper().visible = show;

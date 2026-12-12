@@ -39,7 +39,7 @@ const LIM = {
   neck: { nod: [-60,60], tilt: [-40,40], turn: [-80,80] },
   head: { nod: [-60,60], tilt: [-40,40], turn: [-80,80] },
   upperArm: { pitch: [0,180], yaw: [-60,180], twist: [-90,90] },
-  lowerArm: { bend: [0,150] },
+  lowerArm: { bend: [0,150], side: [-70,70] },
   hand: { bend: [-70,70], side: [-30,30] },
   upperLeg: { pitch: [-40,130], yaw: [-30,180], twist: [-45,45] },
   lowerLeg: { bend: [0,150] },
@@ -69,12 +69,23 @@ const d = JSON.parse(readFileSync(file, "utf-8"));
 const errors = [];
 const warnings = [];
 
+if (d?.sensor !== undefined && !["FF", "APSC", "M43"].includes(d.sensor)) errors.push("sensor 应为 FF、APSC 或 M43");
 const shotIds = new Set();
-for (const s of d.shots ?? []) {
+for (const s of Array.isArray(d?.shots) ? d.shots : []) {
+  if (!s || typeof s.id !== "string" || !s.id.trim()) { errors.push("镜头缺少有效 id"); continue; }
+  for (const k of ["chapter","cue","exposure"]) {
+    if (s[k] !== undefined && typeof s[k] !== "string") errors.push(`${s.id}: ${k} 应为字符串`);
+  }
+  if (s.duration !== undefined && (!Number.isFinite(s.duration) || s.duration < 0.5 || s.duration > 60)) {
+    errors.push(`${s.id}: duration 应为 0.5–60 秒`);
+  }
   if (shotIds.has(s.id)) errors.push(`镜头 id ${s.id} 重复`);
   shotIds.add(s.id);
   const actorIds = new Set();
   for (const a of s.actors ?? []) {
+    if (a.expression !== undefined && !["smile","laugh","surprise","pensive"].includes(a.expression)) {
+      warnings.push(`${s.id}: 未知表情，使用模型原表情`);
+    }
     if (actorIds.has(a.id)) errors.push(`${s.id}: 人物 id ${a.id} 重复`);
     actorIds.add(a.id);
     if (!chars.has(a.model)) errors.push(`${s.id}: 人物 model "${a.model}" 不在 manifest`);
@@ -111,7 +122,18 @@ for (const s of d.shots ?? []) {
   if (env.floor !== undefined && !["grid", "plain", "none"].includes(env.floor)) errors.push(`${s.id}: floor "${env.floor}" 不存在`);
 }
 
-if (!Array.isArray(d.shots) || d.shots.length === 0) errors.push("shots 为空");
+if (d?.album !== undefined) {
+  const a = d.album;
+  if (!a || typeof a !== "object" || Array.isArray(a)) errors.push("album 应为对象");
+  else {
+    for (const k of ["coverId","intro","preparation"]) {
+      if (a[k] !== undefined && typeof a[k] !== "string") errors.push(`album.${k} 应为字符串`);
+    }
+    if (a.coverId && !shotIds.has(a.coverId)) warnings.push("找不到封面镜头，导出时将使用第一镜");
+    if (a.includeNotes !== undefined && typeof a.includeNotes !== "boolean") errors.push("album.includeNotes 应为布尔值");
+  }
+}
+if (!Array.isArray(d?.shots) || d.shots.length === 0) errors.push("shots 为空");
 
 for (const e of errors) console.error("✗", e);
 for (const w of warnings) console.warn("△", w);

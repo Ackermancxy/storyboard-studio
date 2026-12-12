@@ -1,8 +1,9 @@
 // P5：宽容解析 AI 写的 JSON（SPEC §4.6）。纯函数，警告用中文。
 import type { Actor, Aspect, CameraSpec, JointName, Light, Pose, Project, Prop, Shot } from "../types";
-import { ASPECTS, JOINT_NAMES } from "../types";
+import { EXPRESSIONS, ASPECTS, JOINT_NAMES, SENSORS } from "../types";
 import { JOINT_LIMITS } from "../scene/rig";
 import { DEFAULT_GROUND, DEFAULT_SKY, GROUND_IDS, SKY_IDS } from "../scene/environment";
+import { durationMs } from "./timeline";
 import { newShot } from "./shotFactory";
 
 export interface NormalizeResult {
@@ -133,17 +134,29 @@ export function normalizeProject(input: unknown, models: ModelLists): NormalizeR
     version: 1,
     title: typeof meta.title === "string" && meta.title ? meta.title : "AI 分镜",
     aspect,
-    sensor: "FF",
+    sensor: SENSORS.find((sensor) => sensor === meta.sensor) ?? "FF",
     shots,
   };
+  if (meta.album && typeof meta.album === "object") {
+    const album = meta.album as Record<string, unknown>;
+    const settings: Project["album"] = {};
+    if (typeof album.coverId === "string" && shots.some(s => s.id === album.coverId)) settings.coverId = album.coverId;
+    for (const key of ["intro", "preparation"] as const) {
+      if (typeof album[key] === "string" && album[key].trim()) settings[key] = album[key].trim();
+    }
+    if (album.includeNotes === true) settings.includeNotes = true;
+    if (Object.keys(settings).length) project.album = settings;
+  }
   return { project, warnings };
 }
 
 function fixShotIds(shots: Shot[], warnings: string[]): void {
   const used = new Set<string>();
+  const reserved = new Set(shots.map((shot) => shot.id));
   let n = 1;
   for (const s of shots) {
     if (!s.id || used.has(s.id)) {
+      while (reserved.has(`S${String(n).padStart(2, "0")}`)) n++;
       warnings.push(`镜头 id "${s.id || "（空）"}" 缺失或重复，自动改为 S${String(n).padStart(2, "0")}`);
       s.id = `S${String(n).padStart(2, "0")}`;
     }
@@ -158,8 +171,12 @@ function normalizeShot(raw: unknown, index: number, models: ModelLists, warnings
   const shot = newShot(typeof o.id === "string" ? o.id : "", typeof o.name === "string" ? o.name : `镜头 ${index + 1}`);
   if (typeof o.description === "string") shot.description = o.description;
   if (typeof o.notes === "string") shot.notes = o.notes;
+  for (const key of ["chapter", "cue", "exposure"] as const) {
+    if (typeof o[key] === "string" && o[key].trim()) shot[key] = o[key].trim();
+  }
   if (typeof o.duration === "number" && Number.isFinite(o.duration)) {
-    shot.duration = Math.max(0.5, Math.min(60, o.duration));
+    shot.duration = durationMs(o.duration) / 1000;
+    if (shot.duration !== o.duration) warnings.push(`${where}：时长调整为 ${shot.duration} 秒`);
   }
   shot.camera = normalizeCamera(o.camera, where, warnings);
 
@@ -177,15 +194,15 @@ function normalizeShot(raw: unknown, index: number, models: ModelLists, warnings
   }
 
   const actorsRaw = Array.isArray(o.actors) ? o.actors : [];
-  shot.actors = actorsRaw.slice(0, 8).map((a, i) => normalizeActor(a, i, models, where, warnings));
+  shot.actors = actorsRaw.map((a, i) => normalizeActor(a, i, models, where, warnings));
   fixEntityIds(shot.actors, "A", (id) => `${where} 人物 id 缺失或重复，自动改为 ${id}`, warnings, (i) => String.fromCharCode(65 + i));
 
   const propsRaw = Array.isArray(o.props) ? o.props : [];
-  shot.props = propsRaw.slice(0, 20).map((p) => normalizeProp(p, models, where, warnings));
+  shot.props = propsRaw.map((p) => normalizeProp(p, models, where, warnings));
   fixEntityIds(shot.props, "P", (id) => `${where} 道具 id 缺失或重复，自动改为 ${id}`, warnings, (i) => `P${i + 1}`);
 
   const lightsRaw = Array.isArray(o.lights) ? o.lights : [];
-  shot.lights = lightsRaw.slice(0, 12).map((l) => normalizeLight(l, shot.actors, where, warnings));
+  shot.lights = lightsRaw.map((l) => normalizeLight(l, shot.actors, where, warnings));
   fixEntityIds(shot.lights, "L", (id) => `${where} 灯 id 缺失或重复，自动改为 ${id}`, warnings, (i) => `L${i + 1}`);
 
   // subject 指向不存在的人物 → 清掉
@@ -251,6 +268,7 @@ function normalizeCamera(raw: unknown, where: string, warnings: string[]): Camer
     cam.shotSize = "MS";
   }
   cam.azimuth = typeof o.azimuth === "number" ? clampNum(o.azimuth, -360, 360, 0) : 0;
+  if (o.azimuthReference === "world") cam.azimuthReference = "world";
   if (typeof o.angle === "string" && ["eye", "high", "low", "overhead", "worm"].includes(o.angle)) {
     cam.angle = o.angle as CameraSpec["angle"];
   } else {
@@ -309,6 +327,7 @@ function normalizeActor(raw: unknown, _index: number, models: ModelLists, where:
     elevation: typeof o.elevation === "number" ? clampNum(o.elevation, 0, 10, 0) : undefined,
     autoGround: o.autoGround === false ? false : true,
     color: typeof o.color === "string" ? o.color : undefined,
+    expression: EXPRESSIONS.find(value => value === o.expression),
     pose: normalizePose(o.pose, where, warnings),
     gaze: typeof o.gaze === "string" ? o.gaze : null,
   };
@@ -325,7 +344,7 @@ function normalizePose(raw: unknown, where: string, warnings: string[]): Pose {
   }
   const joints = (o.joints ?? {}) as Record<string, unknown>;
   for (const [name, params] of Object.entries(joints)) {
-    if (!JOINT_NAMES.includes(name as JointName)) continue;
+    if (!JOINT_NAMES.includes(name as JointName) || !params || typeof params !== "object") continue;
     const limits = JOINT_LIMITS[name as JointName];
     const entry: Record<string, number> = {};
     for (const [k, v] of Object.entries(params as Record<string, unknown>)) {

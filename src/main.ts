@@ -1,12 +1,13 @@
 // 入口：组装 store / SceneManager / 视口 / 各 UI 模块。每步独立捕获，出错画在页面上。
 import * as THREE from "three";
-import { loadManifest } from "./scene/assets";
+import { loadManifest, preloadCharacters } from "./scene/assets";
 import { SceneManager } from "./scene/SceneManager";
 import { Store } from "./state/store";
 import { initToolbar } from "./ui/Toolbar";
 import { initShotList } from "./ui/ShotList";
 import { initInspector, type PanelCtx } from "./ui/Inspector";
 import { initDescBar } from "./ui/DescBar";
+import { initTimeline } from "./ui/Timeline";
 import { initKeyboard } from "./ui/keyboard";
 import { initKbdBar } from "./ui/modals";
 import { initFileSync } from "./sync/fileSync";
@@ -56,7 +57,7 @@ async function main(): Promise<void> {
     // （缩略图是同步捕获的，模型没到就拍成了占位盒，不重拍会一直留着灰块）
     sm.requestRenderHook = () => {
       viewport.requestRender();
-      scheduleRefreshThumbs();
+      thumbs?.invalidate();
     };
     // 调试句柄（浏览器桥/控制台排障用）
     (window as unknown as { __sb: unknown }).__sb = { scene, store, sm, viewport, THREE };
@@ -76,29 +77,59 @@ async function main(): Promise<void> {
   }
 
   try {
-    toolbar = initToolbar(store, {
-      toggleOverlay: () => viewport.toggleOverlay(),
-      // 导出时隐藏 gizmo（与视口共用 scene），否则导演视图下导出会带相机模型/灯位线
-      exportPng: (withOverlay) => {
+    const exportButton = document.querySelector<HTMLButtonElement>("#btn-export")!;
+    const status = document.getElementById("export-status")!;
+    let statusTimer: number | undefined;
+    async function renderExport(kind: "png" | "sheet" | "review" | "album", overlay = false): Promise<void> {
+      if (exportButton.disabled) return;
+      exportButton.disabled = true;
+      window.clearTimeout(statusTimer);
+      status.hidden = false;
+      status.textContent = "正在准备模型…";
+      try {
+        const index = store.shotIndex;
+        const revision = store.revision;
+        const shots = kind === "png" ? [store.shot] : store.project.shots;
+        const html = kind === "review" || kind === "album" ? { kind, module: await import("./export/review") } as const : null;
+        await preloadCharacters(shots);
+        if (revision !== store.revision || (kind === "png" && index !== store.shotIndex)) {
+          throw new Error("镜头已变化，请重新导出");
+        }
+        status.textContent = "正在导出…";
         viewport.setHelpersVisible(false);
         try {
-          void exportShotPNG(store, sm, scene, withOverlay);
+          if (html) {
+            const total = shots.length;
+            await html.module.exportHtml(html.kind, store, sm, scene, n => {
+              status.textContent = `正在导出 ${n} / ${total}`;
+            });
+          } else if (kind === "sheet") await exportContactSheet(store, sm, scene);
+          else await exportShotPNG(store, sm, scene, overlay);
         } finally {
           viewport.setHelpersVisible(true);
+          viewport.setSelection(store.selected);
         }
-      },
-      exportSheet: () => {
-        // 导出是异步的（逐页渲染 + 图片解码），辅助线要一直藏到全部页面画完，
-        // 否则第 2 页起会把相机/灯位 gizmo 渲进表格
-        viewport.setHelpersVisible(false);
-        void exportContactSheet(store, sm, scene).finally(() => viewport.setHelpersVisible(true));
-      },
+        status.hidden = true;
+      } catch (err) {
+        status.textContent = `导出失败 · ${err instanceof Error ? err.message : String(err)}`;
+        statusTimer = window.setTimeout(() => { status.hidden = true; }, 7000);
+      } finally {
+        exportButton.disabled = false;
+      }
+    }
+
+    toolbar = initToolbar(store, {
+      toggleOverlay: () => viewport.toggleOverlay(),
+      exportPng: (withOverlay) => void renderExport("png", withOverlay),
+      exportSheet: () => void renderExport("sheet"),
+      exportHtml: kind => void renderExport(kind),
       exportSheetCSV: () => exportStoryboardCSV(store.project),
-      exportLightMap: () => exportLightMap(store),
+      exportLightMap: () => exportLightMap(store, sm.cameraState),
       switchView: () => viewport.toggleView(),
     });
     window.addEventListener("storyboard:shadows", (e) => {
       viewport.setShadows((e as CustomEvent<boolean>).detail);
+      thumbs.invalidate();
     });
     descBar = initDescBar(store);
     inspector = initInspector({
@@ -108,7 +139,9 @@ async function main(): Promise<void> {
       refreshThumbs: () => thumbs.schedule(),
       rebuildPanel: () => inspector.update(),
     } as PanelCtx);
+    const timeline = initTimeline(store, viewport);
     initKeyboard(store, {
+      timeline,
       setMode: (m) => viewport.setGizmoMode(m),
       toggleView: () => viewport.toggleView(),
       toggleTop: () => viewport.toggleTop(),
@@ -129,7 +162,8 @@ async function main(): Promise<void> {
     thumbsTimer = setTimeout(() => thumbs.schedule(), 300);
   }
 
-  store.subscribe(() => {
+  window.addEventListener("pagehide", () => store.flushLocal());
+  store.subscribe((change) => {
     sm.sync(store.project, store.shotIndex);
     sm.setSelected(store.selected);
     viewport.setSelection(store.selected);
@@ -138,7 +172,7 @@ async function main(): Promise<void> {
     descBar.update();
     // 工具栏也要回读项目：画幅/传感器下拉、撤销重做按钮禁用态都靠这里刷
     toolbar.update();
-    scheduleRefreshThumbs();
+    if (change === "edit") scheduleRefreshThumbs();
     viewport.requestRender();
   });
 

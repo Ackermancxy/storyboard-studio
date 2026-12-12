@@ -70,6 +70,7 @@ node scripts/install.mjs --skill-only
 
 - **机位用语义参数**：shotSize（ECU 大特写/CU 特写/MCU 近景/MS 中景/MLS 中全景/FS 全景/WS 远景/EWS 大远景）+ azimuth（相对被摄者朝向，0 正面 +90 拍其左侧 -90 拍其右侧 180 背后）+ angle（eye/high/low/overhead/worm）或 elevation + placement（center/left-third/right-third）+ focalLength（等效全画幅 mm）。不手写相机坐标，程序会求解。
 - **姿势先预设再微调**：`"pose": {"preset": "sit_chair", "joints": {"head": {"turn": 20}}}`。预设清单见 schema.md。`gaze: "camera"` 让人物看镜头。
+- **PMX 表情**可在人物上填 `expression`（smile / laugh / surprise / pensive），模型缺少对应面部键时跳过。
 - **每镜带环境**：`"environment": {"sky": "clear-sunset", "ground": "wood"}`。天空/地面预设共 10+10 种，见 schema.md。室内也建议写，窗外的天色和地板材质会明显影响画面。
 - **镜头要有变化**：不要全是正面中景。景别/焦段/机位角至少动两个。
 - **灯光写实**：三点光起步（key 45°/35°、fill -45°/15° 强度 0.3–0.5、rim 150–165°/40°），色温按场景（夕阳 3200K、日光 5600K、夜景街灯 3200K 配 8000K 环境冷调）。
@@ -91,6 +92,7 @@ node scripts/install.mjs --skill-only
 - Tab 机位/导演视图切换，T 俯视灯位图，数字键 1–9 跳镜头，? 快捷键帮助
 - 导演视图里拖绿方块改机位（自动转手动模式），拖人物/道具改位置朝向；进入导演时若机位被墙挡住会自动换高位
 - 右侧对象列表选「环境」改天空/天气与地面预设；每镜独立
+- 「导出 → 写真分镜本 HTML」下载含章节、缩略图、翻页与灯位弹窗的离线文件。「编排写真本」可选封面，设置引言、准备清单、章节、口令、曝光和是否附带备注。写写真时可直接在 JSON 加 `album`，每章首镜填 `chapter`，逐镜写 `cue` 和 `exposure`，见 schema。审阅版和 SRT 始终排除备注。
 - 「导出PNG」单镜 / 「分镜表 PNG」A4 逐行表格（效果图 + 灯位图 + 机位 + 人物道具环境 + 描述备注）/ 「分镜表 CSV」一行一镜，Excel/WPS 可编辑 / 「灯位图」俯视布光图
 - 在工具里改完想继续改：点「保存」把项目 JSON 发回来
 
@@ -103,3 +105,4 @@ node scripts/install.mjs --skill-only
 - `references/deploy.md`：macOS / Windows / Linux 安装、模型、排错
 - `references/updating.md`：更新已安装版本、扩展点地图、兼容性与发布流程
 - `examples/放学后不想回家.storyboard.json`：10 镜完整样板
+- `examples/你的那一罐.storyboard.json`：13 镜竖幅写真样板，含章节、口令、布光与同机位对照，默认可用内置人偶打开
