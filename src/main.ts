@@ -80,7 +80,7 @@ async function main(): Promise<void> {
     const exportButton = document.querySelector<HTMLButtonElement>("#btn-export")!;
     const status = document.getElementById("export-status")!;
     let statusTimer: number | undefined;
-    async function renderExport(kind: "png" | "sheet" | "review" | "album", overlay = false): Promise<void> {
+    async function renderExport(kind: "png" | "sheet" | "review" | "album" | "album-pdf", overlay = false): Promise<void> {
       if (exportButton.disabled) return;
       exportButton.disabled = true;
       window.clearTimeout(statusTimer);
@@ -90,7 +90,7 @@ async function main(): Promise<void> {
         const index = store.shotIndex;
         const revision = store.revision;
         const shots = kind === "png" ? [store.shot] : store.project.shots;
-        const html = kind === "review" || kind === "album" ? { kind, module: await import("./export/review") } as const : null;
+        const html = kind === "review" || kind === "album" || kind === "album-pdf" ? { kind, module: await import("./export/review") } as const : null;
         await preloadCharacters(shots);
         if (revision !== store.revision || (kind === "png" && index !== store.shotIndex)) {
           throw new Error("镜头已变化，请重新导出");

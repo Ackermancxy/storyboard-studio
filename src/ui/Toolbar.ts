@@ -16,7 +16,7 @@ export interface ToolbarHooks {
   toggleOverlay?: () => void;
   exportPng?: (withOverlay: boolean) => void;
   exportSheet?: () => void;
-  exportHtml?: (kind: "album" | "review") => void;
+  exportHtml?: (kind: "album" | "review" | "album-pdf") => void;
   exportSheetCSV?: () => void;
   exportLightMap?: () => void;
   switchView?: () => void;
@@ -65,6 +65,7 @@ export function initToolbar(store: Store, hooks: ToolbarHooks): { update: () => 
   menu("view-settings", "btn-view-settings", 590);
   $("btn-review").onclick = () => hooks.exportHtml?.("review");
   $("btn-album").onclick = () => hooks.exportHtml?.("album");
+  $("btn-album-pdf").onclick = () => hooks.exportHtml?.("album-pdf");
   $("btn-album-settings").onclick = () => editAlbum(store, () => hooks.exportHtml?.("album"));
   $("btn-clean").onclick = () => hooks.exportPng?.(false);
   $("btn-srt").onclick = () => exportStoryboardSRT(store.project);
@@ -184,6 +185,7 @@ export function initToolbar(store: Store, hooks: ToolbarHooks): { update: () => 
   }
 
   function update(): void {
+    $("btn-album-pdf").textContent = store.project.album?.includeNotes ? "写真本 PDF · A4 含备注" : "写真本 PDF · A4";
     $("btn-album").textContent = store.project.album?.includeNotes ? "写真本 HTML · 含备注" : "写真分镜本 HTML";
     $("btn-undo").disabled = !store.canUndo();
     $("btn-redo").disabled = !store.canRedo();

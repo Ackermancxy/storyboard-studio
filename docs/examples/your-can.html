@@ -52,19 +52,41 @@ dialog button { float: right; font-size: 14px; }
   nav { gap: 16px; }
   .story, .cue { margin: 1em 0; }
 }
-@page { size: A4 landscape; margin: 10mm; }
+#print-album {
+  margin-top: 14px; padding: 6px 14px; border: 1px solid currentColor;
+  border-radius: 5px; color: var(--accent); text-decoration: none; font-size: 14px;
+}
+@page { size: A4 landscape; margin: 0; }
 @media print {
-  html { scroll-snap-type: none; }
-  section { min-height: 185mm; padding: 0; break-before: page; border: 0; }
+  html { scroll-snap-type: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  body { font-size: 11pt; line-height: 1.55; }
+  section {
+    min-height: 209.8mm; padding: 12mm 15mm; border: 0; break-before: page;
+    scroll-snap-align: none; background: #f5f1e7;
+  }
   section:first-child { break-before: auto; }
-  section, section * { background: white !important; color: #163d40 !important; }
-  .spread { gap: 10mm; }
-  img { max-height: 155mm; }
-  nav, .help, dialog { display: none; }
-  h1 { font-size: 40pt; }
-  h2 { font-size: 24pt; }
-  .story { font-size: 14pt; }
-  .notes, .cue { font-size: 11pt; }
+  .cover { background: #0b3437; }
+  .tone-1 { background: #e6eeeb; }
+  .tone-2 { background: #142c36; }
+  .spread { width: 100%; gap: 13mm; }
+  figure { break-inside: avoid; }
+  figure img { max-height: 165mm; object-fit: contain; }
+  article > nav:not(.index):not(.toc), .help, dialog, #print-album { display: none !important; }
+  h1 { font-size: 33pt; margin: 3mm 0; }
+  h2 { font-size: 25pt; margin: 4mm 0; }
+  .subtitle { font-size: 12pt; }
+  small, nav, .spec, .stats, .lights, figcaption { font-size: 9pt; }
+  .story { font-size: 14pt; line-height: 1.65; margin: 5mm 0; }
+  .cue { font-size: 12pt; margin: 6mm 0; }
+  .notes { font-size: 10.5pt; }
+  .cover .story { font-size: 11.5pt; margin: 3mm 0; }
+  .cover .notes { font-size: 9.5pt; margin: 4mm 0 0; }
+  .index { grid-template-columns: repeat(10,minmax(0,1fr)); gap: 1mm; margin: 4mm 0 0; padding: 0; overflow: visible; max-height: none; }
+  .index img { width: 100%; max-height: 14mm; }
+  .index:has(a:nth-child(41)) { grid-template-columns: repeat(15,minmax(0,1fr)); }
+  .index:has(a:nth-child(91)) { display: none; }
+  .toc { gap: 1mm 5mm; margin-top: 4mm; }
+  .toc a { text-decoration: none; }
 }
 </style></head><body>
 <section class="cover" id="cover"><div class="spread">
@@ -83,6 +105,7 @@ dialog button { float: right; font-size: 14px; }
     <nav class="toc" aria-label="章节"><a href="#shot-0">01　河堤的售货机</a><a href="#shot-4">02　等一首歌</a><a href="#shot-9">03　同一种默契</a></nav>
     <p class="notes">夏祭当晚　/　河堤步道　/　17:53 — 18:36
 一位出镜者，朋友始终在镜头这一侧。常盘台夏季制服、茶色短发、白色发卡。准备蜜柑和青柠汽水各两罐，两组口味顺序保持一致。</p>
+    <button id="print-album" type="button" title="在打印窗口选择另存为 PDF，并启用背景图形">导出 A4 PDF</button>
     <p class="help">← → 翻页　·　Home 回封面　·　点击缩略图跳转</p>
   </article>
 </div></section>
@@ -399,6 +422,10 @@ dialog button { float: right; font-size: 14px; }
   </dialog>
       </article></div></section>
 <script>// 离线阅读器。缩略图复用正文图片，长项目也只嵌入一套完整画面。
+document.getElementById("print-album").addEventListener("click", async () => {
+  await document.fonts.ready;
+  window.print();
+});
 const pages = [...document.querySelectorAll("section")];
 document.querySelectorAll(".index a").forEach((a, i) => {
   const img = pages[i + 1].querySelector(".frame").cloneNode();

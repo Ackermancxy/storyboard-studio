@@ -47,7 +47,7 @@ ${spans.length} 镜　·　${timecode(total)}　·　${project.aspect}　·　${
 ${cards}</body></html>`;
 }
 
-export async function exportHtml(kind: "album" | "review", store: Store, sm: SceneManager, scene: Scene, progress: (n: number) => void): Promise<void> {
+export async function exportHtml(kind: "album" | "review" | "album-pdf", store: Store, sm: SceneManager, scene: Scene, progress: (n: number) => void): Promise<void> {
   const project = structuredClone(store.project);
   const { w, h } = aspectDims(aspectValue(project.aspect), 1280);
   const off = new OffscreenRenderer(scene, sm);
@@ -66,6 +66,32 @@ export async function exportHtml(kind: "album" | "review", store: Store, sm: Sce
     off.dispose();
   }
   const name = project.title.replace(/[\\/:*?"<>|]/g, "_") || "未命名";
-  if (kind === "album") downloadText(buildAlbum(project, frames), `${name}_写真分镜本.html`, "text/html");
+  if (kind === "album-pdf") await printAlbum(buildAlbum(project, frames));
+  else if (kind === "album") downloadText(buildAlbum(project, frames), `${name}_写真分镜本.html`, "text/html");
   else downloadText(buildReview(project, frames), `${name}_分镜审阅.html`, "text/html");
+}
+
+/** 在独立文档中打印同一份写真本，避免编辑器样式和工具栏进入 PDF。 */
+async function printAlbum(html: string): Promise<void> {
+  const frame = document.createElement("iframe");
+  frame.title = "A4 写真本打印";
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText = "position:fixed;left:-1200px;top:0;width:1123px;height:794px;border:0;pointer-events:none";
+  const loaded = new Promise<void>((resolve, reject) => {
+    frame.onload = () => resolve();
+    frame.onerror = () => reject(new Error("写真本加载失败"));
+  });
+  frame.srcdoc = html;
+  document.body.append(frame);
+  try {
+    await loaded;
+    const win = frame.contentWindow;
+    if (!win) throw new Error("无法打开打印窗口");
+    await win.document.fonts.ready;
+    win.addEventListener("afterprint", () => setTimeout(() => frame.remove(), 0), { once: true });
+    win.print();
+  } catch (error) {
+    frame.remove();
+    throw error;
+  }
 }

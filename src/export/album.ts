@@ -96,6 +96,7 @@ export function buildAlbum(project: Project, frames: Frame[]): string {
     <nav class="index" aria-label="镜头索引">${index}</nav>
     <nav class="toc" aria-label="章节">${toc}</nav>
     ${paragraph("notes", album?.preparation)}
+    <button id="print-album" type="button" title="在打印窗口选择另存为 PDF，并启用背景图形">导出 A4 PDF</button>
     <p class="help">← → 翻页　·　Home 回封面　·　点击缩略图跳转</p>
   </article>
 </div></section>

@@ -1,4 +1,8 @@
 // 离线阅读器。缩略图复用正文图片，长项目也只嵌入一套完整画面。
+document.getElementById("print-album").addEventListener("click", async () => {
+  await document.fonts.ready;
+  window.print();
+});
 const pages = [...document.querySelectorAll("section")];
 document.querySelectorAll(".index a").forEach((a, i) => {
   const img = pages[i + 1].querySelector(".frame").cloneNode();
