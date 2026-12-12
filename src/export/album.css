@@ -54,35 +54,42 @@ dialog button { float: right; font-size: 14px; }
   margin-top: 14px; padding: 6px 14px; border: 1px solid currentColor;
   border-radius: 5px; color: var(--accent); text-decoration: none; font-size: 14px;
 }
-@page { size: A4 landscape; margin: 0; }
+@page { size: A4 portrait; margin: 0; }
 @media print {
   html { scroll-snap-type: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  body { font-size: 11pt; line-height: 1.55; }
+  body { font-size: 9pt; line-height: 1.45; }
   section {
-    min-height: 209.8mm; padding: 12mm 15mm; border: 0; break-before: page;
-    scroll-snap-align: none; background: #f5f1e7;
+    min-height: 98.8mm; padding: 5mm 10mm; break-inside: avoid;
+    scroll-snap-align: none; background: #f5f1e7; border-bottom: .2mm solid #8d9c934f;
   }
-  section:first-child { break-before: auto; }
-  .cover { background: #0b3437; }
+  /* 第一节是封面。正文第 1、4、7 … 镜换页，末页不补空镜。 */
+  section:nth-of-type(3n+2) { break-before: page; }
   .tone-1 { background: #e6eeeb; }
   .tone-2 { background: #142c36; }
-  .spread { width: 100%; gap: 13mm; }
-  figure { break-inside: avoid; }
-  figure img { max-height: 165mm; object-fit: contain; }
+  .spread { width: 100%; grid-template-columns: 88mm minmax(0,1fr); gap: 7mm; }
+  figure img { max-height: 79mm; object-fit: contain; }
+  figcaption { margin-top: 2mm; font-size: 7pt; line-height: 1.35; letter-spacing: 0; }
   article > nav:not(.index):not(.toc), .help, dialog, #print-album { display: none !important; }
-  h1 { font-size: 33pt; margin: 3mm 0; }
-  h2 { font-size: 25pt; margin: 4mm 0; }
-  .subtitle { font-size: 12pt; }
-  small, nav, .spec, .stats, .lights, figcaption { font-size: 9pt; }
-  .story { font-size: 14pt; line-height: 1.65; margin: 5mm 0; }
-  .cue { font-size: 12pt; margin: 6mm 0; }
-  .notes { font-size: 10.5pt; }
-  .cover .story { font-size: 11.5pt; margin: 3mm 0; }
-  .cover .notes { font-size: 9.5pt; margin: 4mm 0 0; }
+  small, nav, .spec, .stats, .lights { font-size: 8pt; line-height: 1.4; letter-spacing: .015em; }
+  h2 { font-size: 15pt; margin: 1.5mm 0; }
+  .story { font-size: 9.5pt; line-height: 1.5; margin: 1.8mm 0; }
+  .cue { font-size: 9pt; margin: 2mm 0; padding: .2mm 0 .2mm 2.5mm; }
+  .spec { padding: 2mm 0 .8mm; }
+  .notes { font-size: 8.5pt; margin: 1mm 0 1.5mm; }
+  .lights { font-size: 7.5pt; }
+  .cover { min-height: 296.6mm; padding: 12mm 16mm; background: #0b3437; border: 0; }
+  .cover .spread { grid-template-columns: minmax(0,1fr); gap: 6mm; }
+  .cover figure img { max-height: 109mm; }
+  .cover article { width: 100%; }
+  h1 { font-size: 28pt; margin: 2mm 0; }
+  .subtitle { font-size: 11pt; }
+  .cover .story { font-size: 11pt; margin: 3mm 0; }
+  .cover .notes { font-size: 9pt; margin: 3mm 0 0; }
   .index { grid-template-columns: repeat(10,minmax(0,1fr)); gap: 1mm; margin: 4mm 0 0; padding: 0; overflow: visible; max-height: none; }
-  .index img { width: 100%; max-height: 14mm; }
+  .index img { width: 100%; height: 12mm; aspect-ratio: auto; }
   .index:has(a:nth-child(41)) { grid-template-columns: repeat(15,minmax(0,1fr)); }
+  .index:has(a:nth-child(41)) img { height: 8mm; }
   .index:has(a:nth-child(91)) { display: none; }
-  .toc { gap: 1mm 5mm; margin-top: 4mm; }
+  .toc { gap: 1mm 5mm; margin-top: 3mm; }
   .toc a { text-decoration: none; }
 }

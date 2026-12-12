@@ -76,7 +76,7 @@ async function printAlbum(html: string): Promise<void> {
   const frame = document.createElement("iframe");
   frame.title = "A4 写真本打印";
   frame.setAttribute("aria-hidden", "true");
-  frame.style.cssText = "position:fixed;left:-1200px;top:0;width:1123px;height:794px;border:0;pointer-events:none";
+  frame.style.cssText = "position:fixed;left:-1200px;top:0;width:794px;height:1123px;border:0;pointer-events:none";
   const loaded = new Promise<void>((resolve, reject) => {
     frame.onload = () => resolve();
     frame.onerror = () => reject(new Error("写真本加载失败"));

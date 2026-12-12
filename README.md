@@ -54,7 +54,7 @@ Outdoor previews include seeded foliage, textured ground, rippled water and soft
 | Output | Use it for |
 | --- | --- |
 | [Photo book HTML](docs/examples/your-can.html) | Offline direction with [a page per shot](docs/images/chapter.jpg), exposure notes and lighting diagrams. Internal notes are opt-in. This example includes them. |
-| A4 photo book PDF | Choose the PDF action in Export or on the offline cover. Select Save as PDF, A4 landscape, no margins, background graphics on and headers off. Keeps chapter colors and the notes setting. Lighting dialogs remain interactive in HTML. |
+| A4 photo book PDF | Choose the PDF action in Export or on the offline cover. Select Save as PDF, A4 portrait, no margins, background graphics on and headers off. A standalone cover precedes three shots per page. Keeps chapter colors and the notes setting. Lighting dialogs remain interactive in HTML. |
 | Review HTML | A script-free review copy that leaves out internal notes. |
 | PNG | A clean frame, a frame with guides, a lighting map or a paginated A4 contact sheet. |
 | CSV / SRT | A shot list with in/out times or timed captions from descriptions and shot names. SRT omits internal notes. |
