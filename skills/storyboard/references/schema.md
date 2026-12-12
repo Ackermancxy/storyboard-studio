@@ -115,7 +115,7 @@ stand 站立 / stand_relaxed 三七步 / hands_on_hips 叉腰 / arms_crossed 抱
 | spine, chest | bend/side/twist | -30~60/±30/±45 |
 | neck, head | nod/tilt/turn | ±60/±40/±80 |
 | upperArm_L/R | pitch/yaw/twist | 0~180/-60~180/±90 |
-| lowerArm_L/R | bend | 0~150 |
+| lowerArm_L/R | bend/side | 0~150/±70 |
 | hand_L/R | bend/side | ±70/±30 |
 | upperLeg_L/R | pitch/yaw/twist | -40~130/-30~180/±45 |
 | lowerLeg_L/R | bend | 0~150 |
@@ -123,6 +123,8 @@ stand 站立 / stand_relaxed 三七步 / hands_on_hips 叉腰 / arms_crossed 抱
 
 符号（人物视角）：bend+ 前弯，side+ 向自己右倾，twist/turn+ 向自己右转，nod+ 低头，tilt+ 右耳靠右肩；
 四肢 pitch 0 垂下 / 90 水平 / 180 举过头，yaw 0 朝前 / 90 外侧平举 / 负=往身前内收 / 180 向后。
+
+前臂和手腕的 side 都沿局部轴侧偏，范围不同。手部接触请参照 [自然动作调校](natural-arms.md)。
 
 ### Prop
 

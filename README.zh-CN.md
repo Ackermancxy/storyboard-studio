@@ -43,6 +43,8 @@ npm start
 
 按 `?` 查看快捷键。另一个样例[《放学后不想回家》](skills/storyboard/examples/放学后不想回家.storyboard.json)用 10 个镜头串起日落教室、蓝调站台和夜晚的铁路道口。
 
+树木、樱花、灌木和树篱使用程序化枝叶。草地、泥土和水面带有细节纹理。室外人物有柔和的接触阴影。动作调校参见[手臂与手部](skills/storyboard/references/natural-arms.md)。
+
 ## 按用途导出
 
 ![《你的那一罐》离线写真本封面，含 13 镜缩略图和三个章节入口](docs/images/cover.jpg)

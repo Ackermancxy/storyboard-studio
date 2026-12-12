@@ -43,6 +43,8 @@ npm start
 
 Press `?` for shortcuts. For a second example, [After School](skills/storyboard/examples/放学后不想回家.storyboard.json) moves from a classroom at sunset to a station platform and a railway crossing in ten shots.
 
+Outdoor previews include seeded foliage, textured ground, rippled water and soft contact shading. See the [arm and hand posing guide](skills/storyboard/references/natural-arms.md) for worked examples from the photo book.
+
 ## Give everyone the right file
 
 ![The cover of Your Can with a strip of all 13 shots and three chapter links](docs/images/cover.jpg)

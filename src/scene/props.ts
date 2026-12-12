@@ -1,5 +1,6 @@
 // P2：程序化道具（SPEC §6.2）。全部低模单色、现实尺寸，原点在地面中心。
 // 扩展场景道具（天桥/鸟居/电线杆等 35 种）在 propsExtended.ts。
+import { plant } from "./nature";
 import * as THREE from "three";
 import type { Prop } from "../types";
 import type { PropDef } from "./assets";
@@ -116,15 +117,7 @@ export function buildProp(def: PropDef, prop: Prop): THREE.Group {
       }
       break;
     case "tree":
-      cyl(group, mat("#6a4a30"), 0.12, 1.6, 0, 0.8);
-      {
-        const crown = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.2, 10), m);
-        crown.position.y = 2.6;
-        group.add(crown);
-        const crown2 = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.6, 10), m);
-        crown2.position.y = 3.4;
-        group.add(crown2);
-      }
+      plant(group, "tree", prop.id, size, color);
       break;
     case "car":
       box(group, m, 1.8, 0.55, 4.2, 0, 0.75);
@@ -198,7 +191,7 @@ export function buildProp(def: PropDef, prop: Prop): THREE.Group {
     }
     default: {
       // 扩展道具库；仍不认识的回退 box
-      const ext = buildExtendedProp(def.shape ?? "", size, color);
+      const ext = buildExtendedProp(def.shape ?? "", size, color, prop.id);
       if (ext) {
         group.add(ext);
       } else {

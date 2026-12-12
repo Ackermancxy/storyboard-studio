@@ -1,5 +1,6 @@
 // 扩展道具库：常见拍摄场景（街道/天桥/车站/公园/校园/海边）。
 // 全部程序化低模；size [宽,高,深] 与 color 均可在项目 JSON 里后期调整。
+import { lakeMaterial, plant } from "./nature";
 import * as THREE from "three";
 
 export const EXTENDED_SHAPES = [
@@ -354,22 +355,11 @@ const BUILDERS: Record<string, Builder> = {
     const top = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 16), m);
     top.position.y = h; g.add(top);
   },
-  // 树篱
-  hedge(g, [w, h, d], c) {
-    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, 3, 2, 2), M(c, { roughness: 1 }));
-    o.position.y = h / 2;
-    g.add(o);
-  },
-  // 灌木（两团球）
-  bush(g, [w, h], c) {
-    sp(g, M(c, { roughness: 1 }), w * 0.5, 0, h * 0.55);
-    sp(g, M(c, { roughness: 1 }), w * 0.38, w * 0.3, h * 0.4, w * 0.18);
-  },
-  // 水面（大半透明平面）
+  // 水面
   water(g, [w, , d], c) {
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(w, d),
-      M(c, { transparent: true, opacity: 0.85, roughness: 0.1, metalness: 0.4 }),
+      lakeMaterial(c),
     );
     m.rotation.x = -Math.PI / 2;
     m.position.y = 0.01;
@@ -498,14 +488,6 @@ const BUILDERS: Record<string, Builder> = {
     const n = Math.round(d / 0.6);
     for (let i = 0; i < n; i++) bx(g, M(c), w, 0.08, 0.24, 0, 0.04, -d / 2 + 0.3 + i * 0.6);
   },
-  // 樱花树（棕干 + 粉冠三团）
-  sakura(g, [w, h], c) {
-    cy(g, M("#5a4030"), 0.12 * (h / 3.8), h * 0.45, 0, h * 0.225);
-    const pm = M(c, { roughness: 1 });
-    sp(g, pm, w * 0.5, 0, h * 0.72);
-    sp(g, pm, w * 0.38, w * 0.3, h * 0.6, w * 0.12);
-    sp(g, pm, w * 0.34, -w * 0.3, h * 0.62, -w * 0.1);
-  },
 };
 
 /** 构建扩展道具；不认识的 shape 返回 null 让调用方回退 */
@@ -513,7 +495,13 @@ export function buildExtendedProp(
   shape: string,
   size: [number, number, number],
   color: string,
+  id = shape,
 ): THREE.Group | null {
+  if (shape === "sakura" || shape === "hedge" || shape === "bush") {
+    const group = new THREE.Group();
+    plant(group, shape, id, size, color);
+    return group;
+  }
   const builder = BUILDERS[shape];
   if (!builder) return null;
   const g = new THREE.Group();

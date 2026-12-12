@@ -1,5 +1,6 @@
 // P2/P3：根据 store 的 Project 增量同步 three 对象（SPEC §3）。
 // 相机：sync 时求解并存 cameraState；gaze 在摆姿势前注入。灯光同步在 P4。
+import { contactShade } from "./nature";
 import * as THREE from "three";
 import type { Project, Shot } from "../types";
 import { getAllPresets } from "../data/userPresets";
@@ -39,6 +40,7 @@ interface LightEntry {
 const HIGHLIGHT = 0x1e3f66;
 
 export class SceneManager {
+  private contacts = new Map<string, ReturnType<typeof contactShade>>();
   private actors = new Map<string, ActorEntry>();
   /** 每个人物摆好姿势后的世界包围盒，取景用 */
   private actorBounds = new Map<string, THREE.Box3>();
@@ -122,8 +124,37 @@ export class SceneManager {
       this.solveShotCamera(project, shot, true);
       if (shot.actors.some((a) => a.gaze)) this.syncActors(project, shot);
     }
+    this.syncContacts(shot);
     this.syncLights(shot);
     this.applyHighlight();
+  }
+
+  /** 用柔和的接触阴影标明脚下位置，避免无阴影预览中出现悬浮感。 */
+  private syncContacts(shot: Shot): void {
+    const outdoor = ["grass", "dirt", "sand", "snow"].includes(shot.environment?.ground ?? "");
+    const seen = new Set<string>();
+    for (const actor of shot.actors) {
+      if (!outdoor || (actor.elevation ?? 0) > .03 || actor.autoGround === false) continue;
+      const bounds = this.actorBounds.get(actor.id);
+      if (!bounds || bounds.min.y > .08) continue;
+      seen.add(actor.id);
+      let patch = this.contacts.get(actor.id);
+      if (!patch) {
+        patch = contactShade();
+        this.contacts.set(actor.id, patch);
+        this.scene.add(patch);
+      }
+      bounds.getCenter(patch.position);
+      patch.position.y = .002;
+      patch.scale.set(Math.max(.76,bounds.max.x-bounds.min.x+.45),Math.max(.58,bounds.max.z-bounds.min.z+.38),1);
+    }
+    for (const [id, patch] of this.contacts) {
+      if (seen.has(id)) continue;
+      this.scene.remove(patch);
+      patch.geometry.dispose();
+      patch.material.dispose();
+      this.contacts.delete(id);
+    }
   }
 
   /** §7.2：auto 用求解；manual 用存的 position/target */
@@ -301,8 +332,7 @@ export class SceneManager {
         group.userData.entity = { type: "prop", id: prop.id };
         group.traverse((o) => {
           if ((o as THREE.Mesh).isMesh) {
-            o.castShadow = true;
-            o.receiveShadow = true;
+            o.castShadow = o.receiveShadow = !o.userData.groundShade;
           }
         });
         this.scene.add(group);
@@ -334,7 +364,8 @@ export class SceneManager {
         spec.azimuth, spec.elevation, spec.distance ?? 3, subPos, subFacing, subH,
       );
       const kelvin = spec.colorTemp ?? 5600;
-      const color = new THREE.Color(kelvinToRGB(kelvin).r, kelvinToRGB(kelvin).g, kelvinToRGB(kelvin).b);
+      const rgb = kelvinToRGB(kelvin);
+      const color = new THREE.Color().setRGB(rgb.r, rgb.g, rgb.b, THREE.SRGBColorSpace);
 
       const buildKey = `${spec.role}|${spec.type ?? "soft"}|${kelvin}|${spec.intensity}|${shadowsKey(spec)}`;
       let entry = this.lights.get(spec.id);
@@ -357,7 +388,8 @@ export class SceneManager {
           dir.shadow.camera.top = 5;
           dir.shadow.camera.bottom = -5;
           dir.shadow.camera.far = 30;
-          dir.shadow.bias = -0.0005;
+          dir.shadow.bias = -0.00025;
+          dir.shadow.normalBias = 0.012;
           dir.shadow.radius = spec.type === "soft" ? 8 : 1;
           light = dir;
         }
@@ -492,19 +524,12 @@ export class SceneManager {
     return this.actors.get(id)?.rig;
   }
 
+  // 只还原实际高亮过的材质，保留树叶、水体等材质本身的自发光。
+  private highlights = new Map<THREE.MeshStandardMaterial, THREE.Color>();
+
   private applyHighlight(): void {
-    const clear = (group: THREE.Object3D | null): void => {
-      if (!group) return;
-      group.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (mesh.isMesh) {
-          const m = mesh.material as THREE.MeshStandardMaterial;
-          if (m && m.emissive) m.emissive.setHex(0x000000);
-        }
-      });
-    };
-    for (const entry of this.actors.values()) clear(entry.group);
-    for (const entry of this.props.values()) clear(entry.group);
+    for (const [material, original] of this.highlights) material.emissive.copy(original);
+    this.highlights.clear();
   }
 
   setSelected(sel: Selection): void {
@@ -516,7 +541,10 @@ export class SceneManager {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) {
         const m = mesh.material as THREE.MeshStandardMaterial;
-        if (m && m.emissive) m.emissive.setHex(HIGHLIGHT);
+        if (m?.emissive && !this.highlights.has(m)) {
+          this.highlights.set(m, m.emissive.clone());
+          m.emissive.add(new THREE.Color(HIGHLIGHT));
+        }
       }
     });
   }

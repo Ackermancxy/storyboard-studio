@@ -37,6 +37,10 @@ description: 为摄影师设计拍摄脚本/分镜（storyboard、分镜、机�
 
 ## B. 写分镜（每次）
 
+**图像来源**：默认用本程序的原生 3D 机位渲染、分镜表或写真本交付。只有用户明确要求 AI 生图时才使用图像生成工具。不要把外部插图嵌入原生导出冒充渲染。
+
+**有人物时先读 [手臂与手部调校](references/natural-arms.md)**。打开 `examples/你的那一罐.storyboard.json` 中动作相近的镜头，参照自然动作版。先明确两手分别落在哪里，再联调上臂、前臂和手腕，特别注意 `lowerArm.side`。导出前逐镜检查原生 3D 取景，接触动作另看侧面，修正后重渲。骨架通过不代表画面合格。
+
 1. 问清或自行补齐：拍摄主题、场景、人数、画幅（默认 3:2）、时长节奏。
 2. 按 `references/schema.md` 写完整项目 JSON。每镜独立写全（人物/道具/灯光/相机/环境），不继承上一镜。
 3. 交付新建或大幅修改的分镜前运行 `node <skill目录>/references/validate.js <json文件>`，修复校验错误。小幅调整可按需校验。需要检查动作、穿模或平衡时，且有适合当前模型的实测骨架档案时，运行 `node <skill目录>/references/analyze.js <json文件>`；没有档案时说明该检查未执行，不能把其他模型的档案当成当前模型。
@@ -93,6 +97,7 @@ node scripts/install.mjs --skill-only
 
 ## 文件
 
+- `references/natural-arms.md`：自然动作样板索引、手臂调参与画面检查
 - `references/schema.md`：完整 JSON 规格、景别表、关节范围、天空地面预设
 - `references/validate.js`：零依赖校验器（自动寻找工具目录，也可用 `STORYBOARD_ROOT` 指定）
 - `references/analyze.js` / `analyze.md`：实测骨架验收（动作意图、穿模、重心、道具适配），并可输出骨架图

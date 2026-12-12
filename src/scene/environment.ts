@@ -1,5 +1,6 @@
 // 天空（时间 + 天气）与地面预设：一个天穹 + 一块地面 + 环境光/雾/太阳。
 // 全部程序化，不加载贴图文件；预设 id 同时被 normalize/校验器/导出共用。
+import { lakeMaterial, randomStream as mulberry32 } from "./nature";
 import * as THREE from "three";
 
 export interface SkyPreset {
@@ -46,16 +47,16 @@ export const SKY_PRESETS: readonly SkyPreset[] = [
   {
     id: "clear-day", name: "晴 · 白天",
     top: "#5f9fe0", horizon: "#cfe4f5", bottom: "#e8eef2",
-    fog: "#cbdcea", fogNear: 35, fogFar: 220,
-    hemiSky: "#bcd7f2", hemiGround: "#5a5448", hemi: 0.95,
+    fog: "#cbdcea", fogNear: 6, fogFar: 72,
+    hemiSky: "#bcd7f2", hemiGround: "#b1a389", hemi: 1.35,
     sun: { color: "#fff4e0", intensity: 1.35, elevation: 55, azimuth: 210, size: 0.018, disc: "#fffbe0" },
   },
   {
     id: "clear-sunset", name: "晴 · 日落",
-    top: "#5b6ea8", horizon: "#ffb36b", bottom: "#ffd9a0",
-    fog: "#e6b98f", fogNear: 28, fogFar: 165,
-    hemiSky: "#ffd0a0", hemiGround: "#4a3a38", hemi: 0.72,
-    sun: { color: "#ffae5c", intensity: 1.05, elevation: 11, azimuth: 245, size: 0.026, disc: "#ffd27a" },
+    top: "#687eaa", horizon: "#ffcf9c", bottom: "#ffd9a0",
+    fog: "#e6b98f", fogNear: 5, fogFar: 62,
+    hemiSky: "#f9e1cb", hemiGround: "#ac8d7d", hemi: 1.22,
+    sun: { color: "#ffae5c", intensity: 1.05, elevation: 11, azimuth: 202, size: 0.026, disc: "#ffd27a" },
   },
   {
     id: "clear-dusk", name: "晴 · 黄昏（蓝调）",
@@ -76,8 +77,8 @@ export const SKY_PRESETS: readonly SkyPreset[] = [
   {
     id: "overcast", name: "阴天",
     top: "#8b95a3", horizon: "#c6ccd4", bottom: "#d8dce2",
-    fog: "#b8c0c8", fogNear: 18, fogFar: 110,
-    hemiSky: "#cdd4dc", hemiGround: "#4a4a4a", hemi: 1.05,
+    fog: "#b8c0c8", fogNear: 4, fogFar: 48,
+    hemiSky: "#cdd4dc", hemiGround: "#afa796", hemi: 1.58,
   },
   {
     id: "rain", name: "雨天",
@@ -148,23 +149,12 @@ export function groundOptions(): Record<string, string> {
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
 
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function groundTexture(preset: GroundPreset): THREE.CanvasTexture | null {
   if (!preset.texture) return null;
   const cached = textureCache.get(preset.id);
   if (cached) return cached;
 
-  const size = 256;
+  const size = preset.texture === "grass" || preset.texture === "dirt" ? 512 : 256;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
@@ -173,6 +163,20 @@ function groundTexture(preset: GroundPreset): THREE.CanvasTexture | null {
   ctx.fillStyle = preset.color;
   ctx.fillRect(0, 0, size, size);
 
+  if (preset.texture === "grass" || preset.texture === "dirt") {
+    // 不同尺度的斑块跨纹理边界绘制，避免出现规则方格。
+    for (let i = 0; i < 490; i++) {
+      const x = rnd()*size, y = rnd()*size, r = 6 + rnd()*55;
+      const tone = rnd() > .5 ? "#f9dd8f44" : "#211d1970";
+      for (const dx of [-size,0,size]) for (const dy of [-size,0,size]) {
+        const a=x+dx,b=y+dy;
+        if (a+r<0 || a-r>size || b+r<0 || b-r>size) continue;
+        const fade = ctx.createRadialGradient(a,b,0,a,b,r);
+        fade.addColorStop(0,tone); fade.addColorStop(1,tone.slice(0,7)+"00");
+        ctx.fillStyle = fade; ctx.fillRect(a-r,b-r,2*r,2*r);
+      }
+    }
+  }
   if (preset.texture === "wood") {
     // 横向木板 + 木纹
     for (let y = 0; y < size; y += 32) {
@@ -202,9 +206,9 @@ function groundTexture(preset: GroundPreset): THREE.CanvasTexture | null {
       ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(size, i); ctx.stroke();
     }
   } else if (preset.texture === "grass") {
-    for (let i = 0; i < 4200; i++) {
+    for (let i = 0; i < 28000; i++) {
       const g = 70 + Math.floor(rnd() * 70);
-      ctx.strokeStyle = `rgba(${Math.floor(g * 0.55)},${g},${Math.floor(g * 0.4)},${0.25 + rnd() * 0.4})`;
+      ctx.strokeStyle = `rgba(${Math.floor(g * 0.84)},${g},${Math.floor(g * 0.4)},${0.25 + rnd() * 0.4})`;
       ctx.lineWidth = 1;
       const x = rnd() * size;
       const y = rnd() * size;
@@ -231,16 +235,27 @@ function groundTexture(preset: GroundPreset): THREE.CanvasTexture | null {
       ctx.fillRect(rnd() * size, rnd() * size, 2 + rnd() * 3, 2 + rnd() * 3);
     }
   } else if (preset.texture === "dirt") {
-    for (let i = 0; i < 2600; i++) {
+    for (let i = 0; i < 6500; i++) {
       const v = 80 + Math.floor(rnd() * 70);
       ctx.fillStyle = `rgba(${v},${Math.floor(v * 0.78)},${Math.floor(v * 0.55)},${0.2 + rnd() * 0.4})`;
-      const r = 1 + rnd() * 5;
+      const r = 0.4 + rnd() * 2;
       ctx.beginPath();
       ctx.arc(rnd() * size, rnd() * size, r, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
+  if (preset.texture === "dirt" || preset.texture === "grass") {
+    const litter = ["#cf964d", "#dcb576", "#563d21", "#8a502e", "#d3c486"];
+    const amount = preset.texture === "dirt" ? 1600 : 180;
+    for (let i=0; i<amount; i++) {
+      const x = rnd()*size, y = rnd()*size, a = rnd()*Math.PI, r = 1+rnd()*3.6;
+      for (const offset of [1,0]) {
+        ctx.fillStyle = offset ? "#29160777" : litter[Math.floor(rnd()*litter.length)];
+        ctx.beginPath(); ctx.ellipse(x,y+offset,r,r*.42,a,0,Math.PI*2); ctx.fill();
+      }
+    }
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(30, 30);
@@ -259,6 +274,7 @@ export class EnvironmentRig {
   private domeMat: THREE.ShaderMaterial;
   private ground: THREE.Mesh;
   private groundMat: THREE.MeshStandardMaterial;
+  private waterMat?: THREE.MeshStandardMaterial;
   private skyline: THREE.Group;
   private sun: THREE.DirectionalLight;
   private key = "";
@@ -299,7 +315,7 @@ export class EnvironmentRig {
             : mix(uHorizon, uBottom, pow(clamp(-h, 0.0, 1.0), 0.8));
           float sd = dot(d, normalize(uSunDir));
           if (uSunCos < 0.99999) {
-            col += uSunColor * smoothstep(uSunCos, uSunCos + 0.0006, sd) * 1.5;
+            col += uSunColor * smoothstep(uSunCos - 0.000018, uSunCos + 0.000018, sd) * 1.5;
             col += uSunColor * pow(max(sd, 0.0), 8.0) * uSunGlow;
           }
           if (uStars > 0.5 && h > 0.02) {
@@ -341,7 +357,7 @@ export class EnvironmentRig {
     const ground = groundPreset(env?.ground);
     const bg = env?.background ?? "#141419";
     const key = `${sky.id}|${ground.id}|${bg}`;
-    if (key === this.key) return sky.studio === true;
+    if (key === this.key) return ground.studio === true;
     this.key = key;
 
     // 天空
@@ -393,7 +409,9 @@ export class EnvironmentRig {
       this.groundMat.needsUpdate = true;
     } else {
       this.ground.visible = true;
-      this.groundMat.color.set(ground.color);
+      this.ground.material = ground.water ? (this.waterMat ??= lakeMaterial(ground.color)) : this.groundMat;
+      // 纹理里已包含底色，重复相乘会压黑泥土和草地。
+      this.groundMat.color.set(ground.texture === "grass" || ground.texture === "dirt" ? "#ffffff" : ground.color);
       this.groundMat.roughness = ground.roughness;
       this.groundMat.metalness = ground.metalness ?? 0;
       this.groundMat.transparent = false;
