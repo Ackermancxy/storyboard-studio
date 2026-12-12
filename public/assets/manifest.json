@@ -3,10 +3,16 @@
     {
       "id": "mikoto",
       "name": "女生",
-      "type": "procedural",
-      "build": "female",
-      "height": 1.62,
-      "color": "#c9a06b"
+      "type": "mmd",
+      "file": "models/mikoto/ybmc.pmx",
+      "height": 1.56,
+      "rotateY": 0,
+      "boneMap": "mmd",
+      "hideTextures": [
+        "下着",
+        "水着",
+        "スク水"
+      ]
     },
     {
       "id": "man",
