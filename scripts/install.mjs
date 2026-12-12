@@ -2,7 +2,7 @@
 // 跨平台安装器：构建应用 + 安装 skill + 创建启动器。
 // 用法：node scripts/install.mjs [--skill-only] [--no-launcher] [--dry-run]
 //        [--skill-dir <dir>] [--port <port>]
-import { chmodSync, cpSync, existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, renameSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -62,16 +62,20 @@ if (!skillOnly) {
 
 /* 2. 安装 skill */
 const skillSrc = join(repo, "skills", "storyboard");
-const skillDest = opt("--skill-dir") || join(homedir(), ".claude", "skills", "storyboard");
+const skillDestinations = opt("--skill-dir")
+  ? [resolve(opt("--skill-dir"))]
+  : [join(homedir(), ".claude", "skills", "storyboard"), join(homedir(), ".agents", "skills", "storyboard")];
 if (!existsSync(skillSrc)) {
   console.error(`找不到 skill 目录：${skillSrc}`);
   process.exit(1);
 }
-console.log(`\n安装 skill → ${skillDest}`);
-if (!dry) {
+for (const skillDest of skillDestinations) {
+  console.log(`\n安装 skill → ${skillDest}`);
+  if (dry) continue;
+  // 已有符号链接指向另一个安装位置时，前一步已经更新其内容。
+  if (existsSync(skillDest) && skillDestinations.some((other) => other !== skillDest && existsSync(other) && realpathSync(skillDest) === realpathSync(other) && skillDestinations.indexOf(other) < skillDestinations.indexOf(skillDest))) continue;
   if (existsSync(skillDest)) {
-    // 备份不能放在 skills/ 目录里，否则会被 agent 当成第二个同名 skill
-    const backupDir = join(homedir(), ".claude", "skill-backups");
+    const backupDir = join(dirname(dirname(skillDest)), "skill-backups");
     const backup = join(backupDir, `storyboard-${new Date().toISOString().replace(/[:.]/g, "-")}`);
     mkdirSync(backupDir, { recursive: true });
     renameSync(skillDest, backup);
@@ -157,15 +161,15 @@ if (!isWin && !isMac && !noLauncher && !dry) {
   mkdirSync(desktopDir, { recursive: true });
   writeFileSync(
     desktopFile,
-    `[Desktop Entry]\nType=Application\nName=分镜生成器\nComment=3D storyboard editor\nExec="${join(homedir(), ".local", "bin", "storyboard")}"\nTerminal=false\nCategories=Graphics;\n`,
+    `[Desktop Entry]\nType=Application\nName=分镜生成器 (Storyboard Studio)\nComment=3D storyboard editor\nExec="${join(homedir(), ".local", "bin", "storyboard")}"\nTerminal=false\nCategories=Graphics;\n`,
   );
   console.log(`创建桌面菜单项 → ${desktopFile}`);
 }
 
 console.log(`\n完成。`);
 console.log(`  应用目录: ${repo}`);
-console.log(`  skill:    ${skillDest}`);
+console.log(`  skill:    ${skillDestinations.join(", ")}`);
 if (launcher) console.log(`  启动器:   ${launcher}`);
 console.log(`  启动:     ${launcher || `node ${join(repo, "serve.mjs")} ${port} ${join(repo, "dist")}`}`);
 console.log(`  网址:     http://127.0.0.1:${port}/`);
-console.log(`  样板:     ${join(skillDest, "examples", "放学后不想回家.storyboard.json")}`);
+console.log(`  样板:     ${join(skillDestinations[0], "examples", "放学后不想回家.storyboard.json")}`);

@@ -18,7 +18,7 @@ node scripts/install.mjs
 
 1. `npm ci`（失败自动退回 `npm install`）
 2. `npm run build` → `dist/`
-3. 把 `skills/storyboard` 复制到 `~/.claude/skills/storyboard`（已有会先备份）
+3. 把 `skills/storyboard` 复制到 `~/.claude/skills/storyboard` 和 `~/.agents/skills/storyboard`（已有会先备份）
 4. 创建启动器：
    - macOS / Linux：`~/.local/bin/storyboard`
    - Windows：`%LOCALAPPDATA%\storyboard\storyboard.cmd`
@@ -88,17 +88,18 @@ sudo dnf install nodejs npm      # Fedora
 
 本目录就是一个标准 Agent Skill（`SKILL.md` + `references/` + `examples/`）。把它放进对应 agent 的 skills 目录即可：
 
+- Codex：`~/.agents/skills/storyboard/`
 - Claude Code：`~/.claude/skills/storyboard/`
 - 项目级：`<项目>/.claude/skills/storyboard/`
 - 其他支持 Agent Skills 的工具：放进它约定的 skills 目录
 
 skill 本身只负责「写分镜 + 指导部署」；3D 工具代码仍在仓库里。换机器时先 clone 仓库并运行安装器。
 
-## 模型（不随仓库分发）
+## 模型
 
 仓库自带：
 
-- `mikoto`：程序化女生木偶
+- `mikoto`：默认 PMX 人物模型
 - `man` / `child`：程序化男性/儿童木偶
 - `xbot`：Mixamo 测试用 GLB（`public/assets/models/Xbot.glb`）
 
@@ -164,4 +165,4 @@ node scripts/install.mjs --skill-only
 
 ## 卸载
 
-删除代码目录（Windows 为 `%USERPROFILE%\.local\share\storyboard`）、`~/.local/bin/storyboard`（Windows 为 `%LOCALAPPDATA%\storyboard\storyboard.cmd`）、`~/.claude/skills/storyboard` 即可。
+删除代码目录（Windows 为 `%USERPROFILE%\.local\share\storyboard`）、`~/.local/bin/storyboard`（Windows 为 `%LOCALAPPDATA%\storyboard\storyboard.cmd`）、`~/.claude/skills/storyboard` 和 `~/.agents/skills/storyboard` 即可。

@@ -26,12 +26,12 @@ description: 为摄影师设计拍摄脚本/分镜（storyboard、分镜、机�
    cd <代码目录>
    node scripts/install.mjs
    ```
-   它会：安装依赖 → 构建 → 把本 skill 复制到 `~/.claude/skills/storyboard` → 创建启动器。
+   它会：安装依赖 → 构建 → 把本 skill 复制到 `~/.claude/skills/storyboard` 和 `~/.agents/skills/storyboard` → 创建启动器。
 4. 启动：
    - macOS / Linux：`~/.local/bin/storyboard`（或 `npm start`）
    - Windows：`%LOCALAPPDATA%\storyboard\storyboard.cmd`
    - 固定网址 **http://127.0.0.1:5219/**（必须用 `http://`，不要用 https）
-5. 模型：仓库自带程序化人物和 Xbot 测试模型。自己的 PMX/GLB 放 `public/assets/models/`，在 `public/assets/manifest.local.json` 里覆盖或追加（格式见 `references/deploy.md`）。该文件不进 git。
+5. 模型：仓库默认使用随附的 PMX 人物，也带其他程序化人物和 Xbot 测试模型。自己的 PMX/GLB 放 `public/assets/models/`，在 `public/assets/manifest.local.json` 里覆盖或追加（格式见 `references/deploy.md`）。该文件不进 git。
 
 > 如果当前 agent 不能执行系统命令，把上面命令原样交给用户执行。详细的三端排错见 `references/deploy.md`。
 
@@ -39,13 +39,8 @@ description: 为摄影师设计拍摄脚本/分镜（storyboard、分镜、机�
 
 1. 问清或自行补齐：拍摄主题、场景、人数、画幅（默认 3:2）、时长节奏。
 2. 按 `references/schema.md` 写完整项目 JSON。每镜独立写全（人物/道具/灯光/相机/环境），不继承上一镜。
-3. **默认不跑自检，快速出片。** 118 个预设和内置环境已通过几何审计，改 JSON、微调姿势/机位这类小改动直接改靠推理即可，不要主动跑校验/骨架审计。
-   **只有用户说「有问题 / 哪里不对 / 检查一下」时才启动自检**：
-   ```bash
-   node <skill目录>/references/validate.js <json文件>   # 模型 id / 预设 / 景别 / 灯角色 / 关节越界 / subject 引用 / id 重复
-   node <skill目录>/references/analyze.js <json文件>    # 实测骨架：动作到位、穿模、失衡、道具适配（详见 references/analyze.md）
-   ```
-4. 存到 `~/Downloads/<标题>.storyboard.json`，给用户绝对路径。
+3. 交付新建或大幅修改的分镜前运行 `node <skill目录>/references/validate.js <json文件>`，修复校验错误。小幅调整可按需校验。需要检查动作、穿模或平衡时，且有适合当前模型的实测骨架档案时，运行 `node <skill目录>/references/analyze.js <json文件>`；没有档案时说明该检查未执行，不能把其他模型的档案当成当前模型。
+4. 保存到用户指定的位置；用户有文稿交付位置偏好时遵循其偏好，否则存到 `~/Downloads/<标题>.storyboard.json`。给用户绝对路径。
 5. 告诉用户：启动工具 → 工具栏「打开」选该文件；或点「绑定文件」把该路径绑上——之后微调会实时写回，你直接编辑同一个 JSON 时页面也会自动刷新（保留当前镜头和选中项）。样板见 `examples/放学后不想回家.storyboard.json`。
 
 ## C. 更新与演进
@@ -105,4 +100,4 @@ node scripts/install.mjs --skill-only
 - `references/deploy.md`：macOS / Windows / Linux 安装、模型、排错
 - `references/updating.md`：更新已安装版本、扩展点地图、兼容性与发布流程
 - `examples/放学后不想回家.storyboard.json`：10 镜完整样板
-- `examples/你的那一罐.storyboard.json`：13 镜竖幅写真样板，含章节、口令、布光与同机位对照，默认可用内置人偶打开
+- `examples/你的那一罐.storyboard.json`：13 镜竖幅写真样板，含章节、口令、布光与同机位对照，可用默认人物打开

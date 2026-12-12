@@ -27,9 +27,9 @@ description: 为摄影师设计拍摄脚本/分镜（storyboard、分镜、机�
    cd ~/.local/share/storyboard
    node scripts/install.mjs
    ```
-   它会：安装依赖 → 构建应用 → 把仓库里的完整版 skill 安装到 `~/.claude/skills/storyboard`（覆盖本引导包）→ 创建启动器。
+   它会：安装依赖 → 构建应用 → 把仓库里的完整版 skill 安装到 `~/.claude/skills/storyboard` 和 `~/.agents/skills/storyboard`（覆盖对应引导包）→ 创建启动器。
 5. 启动 `~/.local/bin/storyboard`（Windows：`%LOCALAPPDATA%\storyboard\storyboard.cmd`），打开 **http://127.0.0.1:5219/**（必须用 `http://`）。
-6. 安装完成后**重新读取** `~/.claude/skills/storyboard/SKILL.md`，之后的分镜创作、校验、验收全按完整版执行。本包里没有 schema 和校验器，不要凭本包直接写分镜 JSON。
+6. 安装完成后**重新读取** 当前 agent 对应目录中的 `storyboard/SKILL.md`，之后的分镜创作、校验、验收全按完整版执行。本包里没有 schema 和校验器，不要凭本包直接写分镜 JSON。
 
 如果当前 agent 不能执行系统命令，把上面命令原样交给用户执行。
 
@@ -46,4 +46,4 @@ node scripts/install.mjs                # 或连同应用一起构建更新
 
 ## 装不了时
 
-Node 装不上、克隆/下载失败时，如实告诉用户卡在哪一步、贴出报错。没有本地校验器就不要产出分镜 JSON——写出来也无法验收。Node 可用但没有 git 时，走 Download ZIP 路径；两者都不可用时，可以从 <https://raw.githubusercontent.com/Ackermancxy/storyboard-studio/master/skills/storyboard/references/schema.md> 取 schema 参考，但成品必须等工具装好并跑过 `validate.js` / `analyze.js` 才算数。
+Node 装不上、克隆/下载失败时，如实告诉用户卡在哪一步、贴出报错。没有本地校验器就不要产出分镜 JSON——写出来也无法验收。Node 可用但没有 git 时，走 Download ZIP 路径；两者都不可用时，可以从 <https://raw.githubusercontent.com/Ackermancxy/storyboard-studio/master/skills/storyboard/references/schema.md> 取 schema 参考，但工具安装后，新建或大幅修改的分镜需运行 `validate.js`；骨架分析需要当前模型的实测档案，没有档案时说明未执行。
